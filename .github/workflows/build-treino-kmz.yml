@@ -47,13 +47,13 @@ jobs:
             exit 1
           fi
           CODE=$((10000 + GITHUB_RUN_NUMBER))
-          NAME="0.4.0+$GITHUB_RUN_NUMBER"
+          NAME="0.4.1+$GITHUB_RUN_NUMBER"
           python3 -m pip install --quiet cairosvg==2.7.1
           for pair in "36 ldpi" "48 mdpi" "72 hdpi" "96 xhdpi" "144 xxhdpi" "192 xxxhdpi"; do
             set -- $pair
             python3 -m cairosvg res/android/icon.svg -o "res/android/icon-$1-$2.png" -W "$1" -H "$1"
           done
-          sed -i "s/version=\"0.4.0\" android-versionCode=\"10000\"/version=\"$NAME\" android-versionCode=\"$CODE\"/" config.xml
+          sed -i "s/version=\"0.4.1\" android-versionCode=\"10000\"/version=\"$NAME\" android-versionCode=\"$CODE\"/" config.xml
           grep -q "com.kmz.treino" config.xml && grep -q "<name>Treino KMZ</name>" config.xml
           ! grep -qi cordova-plugin-splashscreen config.xml && echo "sem plugin splash OK"
           npm install -g cordova@13.0.0
@@ -81,7 +81,6 @@ jobs:
           themes.write_text(x)
           for colors in android.glob('res/values*/cdv_colors.xml'):
               x=colors.read_text()
-              x=re.sub(r'(<color name="cdv_background_color">).*?(</color>)',r'\g<1>#14532d\g<2>',x)
               x=re.sub(r'\s*<color name="cdv_splashscreen_background">.*?</color>','',x)
               colors.write_text(x)
           for p in [android/'res/drawable/ic_cdv_splashscreen.xml',android/'res/drawable-nodpi/ic_cdv_splashscreen.png',android/'res/drawable/ic_cdv_splashscreen_branding.xml',android/'res/drawable-nodpi/ic_cdv_splashscreen_branding.png']:
