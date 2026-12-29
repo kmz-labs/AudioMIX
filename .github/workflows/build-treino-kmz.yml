@@ -47,13 +47,13 @@ jobs:
             exit 1
           fi
           CODE=$((10000 + GITHUB_RUN_NUMBER))
-          NAME="0.2.0+$GITHUB_RUN_NUMBER"
+          NAME="0.3.0+$GITHUB_RUN_NUMBER"
           python3 -m pip install --quiet cairosvg==2.7.1
           for pair in "36 ldpi" "48 mdpi" "72 hdpi" "96 xhdpi" "144 xxhdpi" "192 xxxhdpi"; do
             set -- $pair
             python3 -m cairosvg res/android/icon.svg -o "res/android/icon-$1-$2.png" -W "$1" -H "$1"
           done
-          sed -i "s/version=\"0.2.0\" android-versionCode=\"10000\"/version=\"$NAME\" android-versionCode=\"$CODE\"/" config.xml
+          sed -i "s/version=\"0.3.0\" android-versionCode=\"10000\"/version=\"$NAME\" android-versionCode=\"$CODE\"/" config.xml
           grep -q "com.kmz.treino" config.xml && grep -q "<name>Treino KMZ</name>" config.xml
           ! grep -qi cordova-plugin-splashscreen config.xml && echo "sem plugin splash OK"
           npm install -g cordova@13.0.0
