@@ -1,6 +1,6 @@
 name: Build KMZ Secure assinado (via secrets KMZ deste repo)
 # Hospedado em kmz-labs/AudioMIX (secrets KMZ já cadastrados). Checkout criptrografy,
-# compila APK release assinado chave fixa KMZ. Só artifact — NÃO publica release.
+# compila APK release assinado chave fixa KMZ. Só artifact — NÃO publica release. v2.2.0: plugin local kmz-system-bars, AndroidEdgeToEdge, sem fundo preto fixo.
 on:
   workflow_dispatch:
 permissions:
@@ -44,16 +44,17 @@ jobs:
             echo "::error::Secrets KMZ ausentes neste repo hospedeiro. APK assinado NÃO gerado."
             exit 1
           fi
-          CODE=$((23000 + GITHUB_RUN_NUMBER))
-          NAME="2.1.3+$GITHUB_RUN_NUMBER"
+          CODE=$((24000 + GITHUB_RUN_NUMBER))
+          NAME="2.2.0+$GITHUB_RUN_NUMBER"
           npm install -g cordova@13.0.0
           cordova create app com.kmz.secure "KMZ Secure"
           cd app
           cordova platform add android@15.1.0
-          cordova plugin add cordova-plugin-x-socialsharing
+          cordova plugin add cordova-plugin-x-socialsharing && test -f ../plugins/kmz-system-bars/plugin.xml && cordova plugin add ../plugins/kmz-system-bars
           sed -i "s/version=\"1.0.0\"/version=\"$NAME\" android-versionCode=\"$CODE\"/" config.xml
-          sed -i '/<\/widget>/i \    <preference name="BackgroundColor" value="0xff030303" />' config.xml
-          sed -i '/<\/widget>/i \    <preference name="AndroidWindowSplashScreenBackground" value="#030303" />' config.xml
+          sed -i '/<\/widget>/i \    <preference name="BackgroundColor" value="0x00000000" />' config.xml
+          sed -i '/<\/widget>/i \    <preference name="AndroidEdgeToEdge" value="true" />' config.xml
+          sed -i '/<\/widget>/i \    <preference name="AndroidWindowSplashScreenBackground" value="#00000000" />' config.xml
           sed -i '/<\/widget>/i \    <preference name="AndroidWindowSplashScreenAnimationDuration" value="0" />' config.xml
           sed -i '/<\/widget>/i \    <preference name="SplashScreenDelay" value="0" />' config.xml
           sed -i '/<\/widget>/i \    <preference name="FadeSplashScreen" value="false" />' config.xml
@@ -92,7 +93,7 @@ jobs:
           themes.write_text(x)
           for colors in android.glob('res/values*/cdv_colors.xml'):
               x=colors.read_text()
-              x=re.sub(r'(<color name="cdv_background_color">).*?(</color>)',r'\g<1>#030303\g<2>',x)
+              x=re.sub(r'(<color name="cdv_background_color">).*?(</color>)',r'\g<1>#00000000\g<2>',x)
               x=re.sub(r'\s*<color name="cdv_splashscreen_background">.*?</color>','',x)
               colors.write_text(x)
           for p in [android/'res/drawable/ic_cdv_splashscreen.xml',android/'res/drawable-nodpi/ic_cdv_splashscreen.png',android/'res/drawable/ic_cdv_splashscreen_branding.xml',android/'res/drawable-nodpi/ic_cdv_splashscreen_branding.png']:
