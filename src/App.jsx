@@ -3,7 +3,7 @@ import { version as APP_VERSION } from '../package.json';
 import { 
   Upload, Play, Pause, Download, Share2, Edit2, Trash2, 
   MicOff, Settings2, FolderDown, Activity, Check, Piano,
-  AlertCircle, Sliders, Scissors, Plus, ListMusic, X, User, Loader2
+  AlertCircle, Sliders, Scissors, Plus, ListMusic, X, User, Loader2, Palette, Sun, Moon, Smartphone
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
@@ -14,6 +14,7 @@ import {
   MAX_IMPORT_BYTES, MAX_DURATION_SECONDS, clampSemitones, sampleToInt16,
   sanitizeFileName, playlistOf, exportSampleRate, formatTime,
 } from './audioUtils.js';
+import { THEME_STORAGE_KEY, PRESET_ACCENTS, sanitizeTheme, themeVariables } from './theme.js';
 
 // ==========================================
 // 0. PONTE PCM <-> MOTOR NATIVO SOUNDTOUCH
@@ -235,6 +236,25 @@ export default function App() {
   // UI Customizada (Substitui os alerts e prompts bloqueados no Android)
   const [toast, setToast] = useState({ show: false, msg: '', type: 'success' });
   const [modal, setModal] = useState({ show: false, type: '', track: null, input: '' });
+  const [theme, setTheme] = useState(() => {
+    try { return sanitizeTheme(JSON.parse(localStorage.getItem(THEME_STORAGE_KEY) || 'null')); }
+    catch (_) { return sanitizeTheme(null); }
+  });
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true);
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!mq) return undefined;
+    const onChange = (e) => setSystemDark(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+  useEffect(() => {
+    const resolved = themeVariables(theme, systemDark);
+    Object.entries(resolved.vars).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
+    document.documentElement.style.colorScheme = resolved.dark ? 'dark' : 'light';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved.headerColor);
+    try { localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(theme)); } catch (_) { /* preferência é opcional */ }
+  }, [theme, systemDark]);
 
   const toastTimerRef = useRef(null);
   const showToast = (msg, type = 'success') => {
@@ -364,7 +384,7 @@ export default function App() {
       console.error("Erro ao carregar áudio:", err);
       setFile(null);
       audioBufferRef.current = null;
-      showToast("Não foi possível abrir este ficheiro. Tente outro formato de áudio.", "error");
+      showToast("Não foi possível abrir este arquivo. Tente outro formato de áudio.", "error");
     } finally {
       // Permite selecionar o mesmo ficheiro de novo, se necessário
       e.target.value = '';
@@ -478,9 +498,10 @@ export default function App() {
     ctx.clearRect(0, 0, width, height);
 
     const gradient = ctx.createLinearGradient(0, 0, 0, height);
-    gradient.addColorStop(0, '#E3A579');
-    gradient.addColorStop(0.5, '#C1652E');
-    gradient.addColorStop(1, '#8A5030');
+    const accentRgb = getComputedStyle(document.documentElement).getPropertyValue('--kmz-accent-rgb').trim() || '193 101 46';
+    gradient.addColorStop(0, `rgb(${accentRgb} / 0.65)`);
+    gradient.addColorStop(0.5, `rgb(${accentRgb})`);
+    gradient.addColorStop(1, `rgb(${accentRgb} / 0.75)`);
     ctx.fillStyle = gradient;
 
     for (let i = 0; i < numBars; i++) {
@@ -513,9 +534,10 @@ export default function App() {
     let x = 0;
 
     const gradient = ctx.createLinearGradient(0, 0, 0, height);
-    gradient.addColorStop(0, '#E3A579'); 
-    gradient.addColorStop(0.5, '#C1652E'); 
-    gradient.addColorStop(1, '#8A5030'); 
+    const accentRgb = getComputedStyle(document.documentElement).getPropertyValue('--kmz-accent-rgb').trim() || '193 101 46';
+    gradient.addColorStop(0, `rgb(${accentRgb} / 0.65)`); 
+    gradient.addColorStop(0.5, `rgb(${accentRgb})`); 
+    gradient.addColorStop(1, `rgb(${accentRgb} / 0.75)`); 
 
     for(let i = 0; i < bufferLength; i++) {
       const barHeight = (dataArray[i] / 255) * (height / 2);
@@ -744,7 +766,7 @@ export default function App() {
       setLoopA(null); setLoopB(null); setCurrentTime(0); pausedAtRef.current = 0;
       pitchedPreviewRef.current = { pitch: null, buffer: null };
 
-      showToast("Música exportada e guardada com sucesso!");
+      showToast("Música exportada e salva com sucesso!");
     } catch (error) {
       console.error(error);
       showToast(`Erro na renderização: ${error.message || error}`, "error");
@@ -779,7 +801,7 @@ export default function App() {
           title: track.name,
           text: 'Música editada no KMZ TomPlay',
           url: written.uri,
-          dialogTitle: 'Partilhar música',
+          dialogTitle: 'Compartilhar música',
         });
         showToast("Ação concluída com sucesso!");
       } else {
@@ -795,12 +817,12 @@ export default function App() {
           document.body.removeChild(a);
           URL.revokeObjectURL(blobUrl);
         }, 1000);
-        showToast("Transferência iniciada!");
+        showToast("Download iniciado!");
       }
     } catch (err) {
       if (err && err.message && err.message.toLowerCase().includes('cancel')) return; // usuário cancelou o painel, não é erro
       console.error("Erro na partilha:", err);
-      showToast(`Erro ao partilhar: ${err.message || err}`, "error");
+      showToast(`Erro ao compartilhar: ${err.message || err}`, "error");
     }
   };
 
@@ -846,10 +868,10 @@ export default function App() {
         await deleteTrackFromDB(modal.track.id);
         if (modal.track.url) URL.revokeObjectURL(modal.track.url);
         setLibrary((prev) => prev.filter(t => t.id !== modal.track.id));
-        showToast("Música eliminada permanentemente.");
+        showToast("Música excluída permanentemente.");
       } catch (err) {
         console.error("Erro ao eliminar:", err);
-        showToast("Não foi possível eliminar a música.", "error");
+        showToast("Não foi possível excluir a música.", "error");
       }
       setModal({ show: false, type: '', track: null, input: '' });
   };
@@ -863,7 +885,7 @@ export default function App() {
   }, [library, activePlaylist]);
 
   return (
-    <div className="min-h-screen bg-[#0F0B08] text-ivory font-sans flex flex-col items-center select-none">
+    <div className="min-h-screen bg-ink-975 text-ivory font-sans flex flex-col items-center select-none">
       
       {/* TOAST NOTIFICATION (Substitui os alertas do sistema) */}
       {toast.show && (
@@ -877,26 +899,26 @@ export default function App() {
 
       {/* CUSTOM MODAL (Substitui prompts e confirms bloqueados pelo WebView) */}
       {modal.show && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm px-5 animate-in fade-in duration-200">
-           <div className="bg-[#1C1712] border border-white/10 rounded-3xl p-6 w-full max-w-sm shadow-2xl">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm px-5 animate-in fade-in duration-200" onClick={() => setModal({ show: false, type: '', track: null, input: '' })}>
+           <div role="dialog" aria-modal="true" className="bg-ink-900 border border-[var(--kmz-border)] rounded-3xl p-6 w-full max-w-sm shadow-2xl" onClick={(e) => e.stopPropagation()}>
               <h3 className="text-lg font-bold text-ivory mb-2">
-                  {modal.type === 'delete' ? 'Eliminar Música' : modal.type === 'rename' ? 'Renomear Música' : 'Mover para Playlist'}
+                  {modal.type === 'delete' ? 'Excluir música' : modal.type === 'rename' ? 'Renomear Música' : 'Mover para Playlist'}
               </h3>
               {modal.type === 'delete' ? (
-                  <p className="text-ivory-dim text-sm mb-6">Tem a certeza que deseja apagar "{modal.track?.name}" permanentemente?</p>
+                  <p className="text-ivory-dim text-sm mb-6">Tem certeza que deseja apagar "{modal.track?.name}" permanentemente?</p>
               ) : (
                   <input 
                       type="text" 
                       value={modal.input} 
                       onChange={(e) => setModal({...modal, input: e.target.value})}
-                      className="w-full bg-[#0F0B08] border border-white/10 rounded-xl px-4 py-3 text-white mb-6 outline-none focus:border-copper-500 transition-colors"
+                      className="w-full bg-ink-975 border border-[var(--kmz-border)] rounded-xl px-4 py-3 text-ivory mb-6 outline-none focus:border-copper-500 transition-colors"
                       placeholder={modal.type === 'rename' ? "Novo nome da música..." : "Nome da playlist (ex: Ensaios)"}
                       autoFocus
                   />
               )}
               <div className="flex gap-3">
-                  <button onClick={() => setModal({ show: false, type: '', track: null, input: '' })} className="flex-1 py-3 rounded-xl bg-[#241E17] text-ivory/90 font-bold active:scale-95 transition-all">Cancelar</button>
-                  <button onClick={modal.type === 'delete' ? executeDelete : modal.type === 'rename' ? executeRename : executePlaylist} className={`flex-1 py-3 rounded-xl font-bold active:scale-95 transition-all ${modal.type === 'delete' ? 'bg-red-600 text-white' : 'bg-copper-600 text-white'}`}>
+                  <button onClick={() => setModal({ show: false, type: '', track: null, input: '' })} className="flex-1 py-3 rounded-xl bg-ink-800 text-ivory/90 font-bold active:scale-95 transition-all">Cancelar</button>
+                  <button onClick={modal.type === 'delete' ? executeDelete : modal.type === 'rename' ? executeRename : executePlaylist} className={`flex-1 py-3 rounded-xl font-bold active:scale-95 transition-all ${modal.type === 'delete' ? 'bg-red-600 text-white' : 'bg-copper-600 text-[var(--kmz-on-accent)]'}`}>
                       Confirmar
                   </button>
               </div>
@@ -905,7 +927,7 @@ export default function App() {
       )}
 
       {/* CABEÇALHO */}
-      <header className="w-full max-w-md p-6 pt-safe-area flex justify-center items-center bg-[#14100D]/80 backdrop-blur-xl sticky top-0 z-20">
+      <header className="w-full max-w-md p-6 pt-safe-area flex justify-center items-center bg-ink-950/80 backdrop-blur-xl sticky top-0 z-20">
         <h1 className="text-xl font-display font-black tracking-wide text-ivory flex items-center gap-2">
           <Piano className="text-copper-500" size={22} /> KMZ TomPlay
         </h1>
@@ -917,9 +939,9 @@ export default function App() {
         {activeTab === 'studio' && (
           <div className="space-y-6 animate-in fade-in duration-300">
             {!file ? (
-              <label className="flex flex-col items-center justify-center w-full h-[22rem] rounded-[2rem] cursor-pointer bg-[#1C1712] hover:bg-[#1C1712] transition-colors border border-white/5 shadow-xl">
+              <label className="flex flex-col items-center justify-center w-full h-[22rem] rounded-[2rem] cursor-pointer bg-ink-900 hover:bg-ink-900 transition-colors border border-[var(--kmz-border)] shadow-xl">
                 <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                  <div className="w-20 h-20 bg-copper-500/10 rounded-full flex items-center justify-center mb-6 text-copper-400 shadow-[0_0_20px_rgba(193,101,46,0.15)]">
+                  <div className="w-20 h-20 bg-copper-500/10 rounded-full flex items-center justify-center mb-6 text-copper-400 shadow-lg">
                     <Upload size={32} />
                   </div>
                   <h2 className="mb-2 text-lg text-ivory font-bold tracking-tight">Adicionar Áudio</h2>
@@ -928,9 +950,9 @@ export default function App() {
                 <input type="file" accept="audio/*" className="hidden" onChange={handleFileUpload} disabled={isProcessing} />
               </label>
             ) : (
-              <div className="bg-[#1C1712] p-6 rounded-[2rem] shadow-xl border border-white/5">
+              <div className="bg-ink-900 p-6 rounded-[2rem] shadow-xl border border-[var(--kmz-border)]">
                 
-                <div className="w-full h-24 bg-[#0F0B08] rounded-2xl mb-6 flex items-center justify-center overflow-hidden border border-white/5 relative">
+                <div className="w-full h-24 bg-ink-975 rounded-2xl mb-6 flex items-center justify-center overflow-hidden border border-[var(--kmz-border)] relative">
                   <canvas ref={canvasRef} width="300" height="80" className="w-full h-full opacity-90" />
                 </div>
 
@@ -948,15 +970,15 @@ export default function App() {
                     onChange={(e) => setCurrentTime(parseFloat(e.target.value))}
                     onPointerUp={(e) => seekTo(e.target.value)}
                     onKeyUp={(e) => seekTo(e.target.value)}
-                    className="w-full h-2 bg-[#241E17] rounded-lg appearance-none cursor-pointer accent-copper-500 mb-4"
+                    className="w-full h-2 bg-ink-800 rounded-lg appearance-none cursor-pointer accent-copper-500 mb-4"
                   />
                   
-                  <div className="flex items-center justify-between bg-[#0F0B08] p-2 rounded-xl border border-white/5">
+                  <div className="flex items-center justify-between bg-ink-975 p-2 rounded-xl border border-[var(--kmz-border)]">
                     <div className="flex gap-2">
-                      <button onClick={() => setLoopA(currentTime)} className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 ${loopA !== null ? 'bg-copper-500 text-white shadow-lg' : 'bg-[#2E271D] text-ivory-dim'}`}>
+                      <button onClick={() => setLoopA(currentTime)} className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 ${loopA !== null ? 'bg-copper-500 text-[var(--kmz-on-accent)] shadow-lg' : 'bg-ink-700 text-ivory-dim'}`}>
                         {loopA !== null ? `A: ${formatTime(loopA)}` : 'Início'}
                       </button>
-                      <button onClick={() => setLoopB(currentTime)} className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 ${loopB !== null ? 'bg-copper-500 text-white shadow-lg' : 'bg-[#2E271D] text-ivory-dim'}`}>
+                      <button onClick={() => setLoopB(currentTime)} className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-all active:scale-95 ${loopB !== null ? 'bg-copper-500 text-[var(--kmz-on-accent)] shadow-lg' : 'bg-ink-700 text-ivory-dim'}`}>
                         {loopB !== null ? `B: ${formatTime(loopB)}` : 'Fim'}
                       </button>
                     </div>
@@ -972,7 +994,7 @@ export default function App() {
                   <div className="absolute inset-0 bg-copper-500/10 blur-2xl rounded-full scale-125"></div>
                   <button 
                     onClick={togglePlay} disabled={isProcessing || isPreparingPreview}
-                    className="relative w-20 h-20 flex items-center justify-center bg-copper-600 hover:bg-copper-500 active:scale-90 text-white rounded-full shadow-[0_10px_30px_rgba(193,101,46,0.3)] transition-all disabled:opacity-70"
+                    className="relative w-20 h-20 flex items-center justify-center bg-copper-600 hover:bg-copper-500 active:scale-90 text-[var(--kmz-on-accent)] rounded-full shadow-xl transition-all disabled:opacity-70"
                   >
                     {isPreparingPreview ? (
                       <Loader2 size={28} className="animate-spin" />
@@ -987,7 +1009,7 @@ export default function App() {
                   <p className="text-center text-ivory-dim text-xs -mt-6 mb-6">Aplicando tom (motor nativo)...</p>
                 )}
 
-                <div className="bg-[#0F0B08] p-4 rounded-2xl mb-4 border border-white/5">
+                <div className="bg-ink-975 p-4 rounded-2xl mb-4 border border-[var(--kmz-border)]">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <MicOff size={20} className={removeVocals ? 'text-copper-400' : 'text-ivory-faint'} />
@@ -995,10 +1017,10 @@ export default function App() {
                     </div>
                     <label className="relative inline-flex items-center cursor-pointer">
                       <input type="checkbox" className="sr-only peer" checked={removeVocals} onChange={() => setRemoveVocals(!removeVocals)} disabled={isProcessing} />
-                      <div className="w-11 h-6 bg-[#241E17] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-copper-500"></div>
+                      <div className="w-11 h-6 bg-ink-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-copper-500"></div>
                     </label>
                   </div>
-                  <p className="text-ivory-faint text-[10px] leading-relaxed mt-3 pt-3 border-t border-white/5">
+                  <p className="text-ivory-faint text-[10px] leading-relaxed mt-3 pt-3 border-t border-[var(--kmz-border)]">
                     Técnica de cancelamento de canal central (não é separação por IA).
                     Funciona bem em muitas gravações comerciais, mas o resultado varia
                     conforme a mixagem original — pode deixar resíduo de voz ou
@@ -1007,12 +1029,12 @@ export default function App() {
                 </div>
 
 
-                <div className="bg-[#0F0B08] p-4 rounded-2xl border border-white/5 mb-6">
+                <div className="bg-ink-975 p-4 rounded-2xl border border-[var(--kmz-border)] mb-6">
                   <div className="flex items-baseline justify-between mb-3">
                     <h3 className="font-semibold text-sm text-ivory">Ajuste de Tom</h3>
                     <span className="text-[10px] text-ivory-faint font-mono uppercase tracking-wider">semitons</span>
                   </div>
-                  <div className="flex gap-[3px] bg-[#0A0705] p-2 rounded-xl">
+                  <div className="flex gap-[3px] bg-ink-975 p-2 rounded-xl">
                     {[-3, -2, -1, 0, 1, 2, 3].map((val) => (
                       <button
                         key={val} onClick={() => setPitch(val)} disabled={isProcessing}
@@ -1020,11 +1042,11 @@ export default function App() {
                           transition-all duration-100 active:translate-y-0.5
                           flex flex-col items-center justify-end pb-2
                           ${pitch === val
-                            ? 'bg-gradient-to-b from-copper-400 to-copper-600 text-[#1C1712] shadow-[0_1px_0_0_rgba(0,0,0,0.4)_inset,0_2px_6px_rgba(193,101,46,0.5)] translate-y-0.5'
+                            ? 'bg-gradient-to-b from-copper-400 to-copper-600 text-[var(--kmz-on-accent)] shadow-inner translate-y-0.5'
                             : 'bg-gradient-to-b from-ivory to-ivory/80 text-ink-900 shadow-[0_3px_0_0_#00000055,0_4px_8px_rgba(0,0,0,0.3)] hover:from-ivory'}`}
                       >
                         {val === 0 && (
-                          <span className={`absolute top-2 w-1 h-1 rounded-full ${pitch === val ? 'bg-[#1C1712]/40' : 'bg-ink-900/30'}`} />
+                          <span className={`absolute top-2 w-1 h-1 rounded-full ${pitch === val ? 'bg-ink-900/40' : 'bg-ink-900/30'}`} />
                         )}
                         {val > 0 ? `+${val}` : val}
                       </button>
@@ -1033,12 +1055,12 @@ export default function App() {
                 </div>
 
                 {isProcessing ? (
-                  <div className="w-full bg-[#0F0B08] rounded-2xl p-4 flex flex-col items-center border border-white/5">
+                  <div className="w-full bg-ink-975 rounded-2xl p-4 flex flex-col items-center border border-[var(--kmz-border)]">
                     <div className="flex justify-between w-full text-xs font-bold text-copper-400 mb-2">
                       <span className="animate-pulse">A Renderizar...</span>
                       <span>{renderProgress}%</span>
                     </div>
-                    <div className="w-full bg-[#241E17] rounded-full h-1.5">
+                    <div className="w-full bg-ink-800 rounded-full h-1.5">
                       <div className="bg-copper-500 h-full rounded-full transition-all duration-300" style={{ width: `${renderProgress}%` }}></div>
                     </div>
                   </div>
@@ -1056,13 +1078,13 @@ export default function App() {
         {activeTab === 'pro' && (
           <div className="space-y-6 animate-in fade-in duration-300">
             {!file ? (
-              <div className="text-center py-24 px-6 bg-[#1C1712] rounded-[2rem] border border-white/5">
+              <div className="text-center py-24 px-6 bg-ink-900 rounded-[2rem] border border-[var(--kmz-border)]">
                 <Sliders className="w-10 h-10 text-ivory-faint mx-auto mb-4" />
                 <h3 className="text-ivory font-bold mb-2">Mesa de Mistura</h3>
                 <p className="text-xs text-ivory-dim mb-6">Carregue um ficheiro no menu Básico.</p>
               </div>
             ) : (
-              <div className="bg-[#1C1712] p-6 rounded-[2rem] shadow-xl border border-white/5">
+              <div className="bg-ink-900 p-6 rounded-[2rem] shadow-xl border border-[var(--kmz-border)]">
                 <h2 className="text-lg font-bold mb-8 text-ivory">Equalizador</h2>
 
                 <div className="space-y-8 mb-10">
@@ -1071,7 +1093,7 @@ export default function App() {
                       <span className="font-semibold text-sm text-ivory/90">Graves</span>
                       <span className="text-xs text-copper-400 font-bold">{bass} dB</span>
                     </div>
-                    <input type="range" min="-15" max="15" value={bass} onChange={(e) => setBass(Number(e.target.value))} className="w-full h-1.5 bg-[#241E17] rounded-lg appearance-none accent-copper-500"/>
+                    <input type="range" min="-15" max="15" value={bass} onChange={(e) => setBass(Number(e.target.value))} className="w-full h-1.5 bg-ink-800 rounded-lg appearance-none accent-copper-500"/>
                   </div>
                   
                   <div>
@@ -1079,7 +1101,7 @@ export default function App() {
                       <span className="font-semibold text-sm text-ivory/90">Médios</span>
                       <span className="text-xs text-copper-400 font-bold">{mid} dB</span>
                     </div>
-                    <input type="range" min="-15" max="15" value={mid} onChange={(e) => setMid(Number(e.target.value))} className="w-full h-1.5 bg-[#241E17] rounded-lg appearance-none accent-copper-500"/>
+                    <input type="range" min="-15" max="15" value={mid} onChange={(e) => setMid(Number(e.target.value))} className="w-full h-1.5 bg-ink-800 rounded-lg appearance-none accent-copper-500"/>
                   </div>
 
                   <div>
@@ -1087,24 +1109,24 @@ export default function App() {
                       <span className="font-semibold text-sm text-ivory/90">Agudos</span>
                       <span className="text-xs text-copper-400 font-bold">{treble} dB</span>
                     </div>
-                    <input type="range" min="-15" max="15" value={treble} onChange={(e) => setTreble(Number(e.target.value))} className="w-full h-1.5 bg-[#241E17] rounded-lg appearance-none accent-copper-500"/>
+                    <input type="range" min="-15" max="15" value={treble} onChange={(e) => setTreble(Number(e.target.value))} className="w-full h-1.5 bg-ink-800 rounded-lg appearance-none accent-copper-500"/>
                   </div>
                 </div>
 
-                <div className="bg-[#0F0B08] p-4 rounded-2xl border border-white/5 mb-6">
+                <div className="bg-ink-975 p-4 rounded-2xl border border-[var(--kmz-border)] mb-6">
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="font-semibold text-sm text-ivory">Compressor / Mastering</h3>
                     </div>
                     <label className="relative inline-flex items-center cursor-pointer">
                       <input type="checkbox" className="sr-only peer" checked={compressor} onChange={() => setCompressor(!compressor)} />
-                      <div className="w-11 h-6 bg-[#241E17] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-copper-500"></div>
+                      <div className="w-11 h-6 bg-ink-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-copper-500"></div>
                     </label>
                   </div>
                 </div>
 
-                <button onClick={() => { setBass(0); setMid(0); setTreble(0); setCompressor(false); }} className="w-full py-3.5 bg-[#241E17] active:scale-95 text-ivory/90 rounded-2xl text-sm font-bold transition-all">
-                  Repor Padrão
+                <button onClick={() => { setBass(0); setMid(0); setTreble(0); setCompressor(false); }} className="w-full py-3.5 bg-ink-800 active:scale-95 text-ivory/90 rounded-2xl text-sm font-bold transition-all">
+                  Restaurar padrão
                 </button>
               </div>
             )}
@@ -1119,7 +1141,7 @@ export default function App() {
                 {playlistsDisponiveis.map(pl => (
                   <button 
                     key={pl} onClick={() => setActivePlaylist(pl)}
-                    className={`whitespace-nowrap px-4 py-2 rounded-full text-xs font-bold transition-all active:scale-95 ${activePlaylist === pl ? 'bg-copper-500 text-white' : 'bg-[#1C1712] text-ivory-dim border border-white/5'}`}
+                    className={`whitespace-nowrap px-4 py-2 rounded-full text-xs font-bold transition-all active:scale-95 ${activePlaylist === pl ? 'bg-copper-500 text-[var(--kmz-on-accent)]' : 'bg-ink-900 text-ivory-dim border border-[var(--kmz-border)]'}`}
                   >
                     {pl}
                   </button>
@@ -1128,14 +1150,14 @@ export default function App() {
             )}
 
             {bibliotecaFiltrada.length === 0 ? (
-              <div className="text-center py-24 px-6 bg-[#1C1712] rounded-[2rem] border border-white/5">
+              <div className="text-center py-24 px-6 bg-ink-900 rounded-[2rem] border border-[var(--kmz-border)]">
                 <FolderDown className="w-10 h-10 text-ivory-faint mx-auto mb-4" />
                 <h3 className="text-ivory font-bold mb-1">Sem Gravações</h3>
                 <p className="text-xs text-ivory-dim">O que exportar irá aparecer aqui.</p>
               </div>
             ) : (
               bibliotecaFiltrada.map((track) => (
-                <div key={track.id} className="bg-[#1C1712] p-5 rounded-[1.5rem] border border-white/5 shadow-lg">
+                <div key={track.id} className="bg-ink-900 p-5 rounded-[1.5rem] border border-[var(--kmz-border)] shadow-lg">
                   <div className="flex justify-between items-start mb-4">
                     <div className="flex-1 min-w-0 pr-2">
                       <h3 className="font-bold text-sm text-ivory truncate">{track.name}</h3>
@@ -1148,17 +1170,17 @@ export default function App() {
                     </button>
                   </div>
                   
-                  <audio controls src={track.url} className="w-full h-10 mb-4 rounded-lg bg-[#0F0B08]" />
+                  <audio controls src={track.url} className="w-full h-10 mb-4 rounded-lg bg-ink-975" />
                   
                   <div className="grid grid-cols-3 gap-2">
-                    <button onClick={() => setModal({ show: true, type: 'playlist', track: track, input: track.playlist || '' })} className="py-3 bg-[#241E17] active:scale-95 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold text-ivory/90 transition-all">
+                    <button onClick={() => setModal({ show: true, type: 'playlist', track: track, input: track.playlist || '' })} className="py-3 bg-ink-800 active:scale-95 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold text-ivory/90 transition-all">
                       <ListMusic size={14} /> Mover
                     </button>
-                    <button onClick={() => setModal({ show: true, type: 'rename', track: track, input: track.name })} className="py-3 bg-[#241E17] active:scale-95 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold text-ivory/90 transition-all">
+                    <button onClick={() => setModal({ show: true, type: 'rename', track: track, input: track.name })} className="py-3 bg-ink-800 active:scale-95 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold text-ivory/90 transition-all">
                       <Edit2 size={14} /> Renomear
                     </button>
-                    <button onClick={() => handleExport(track)} className="py-3 bg-copper-600 active:bg-copper-500 text-white active:scale-95 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold transition-all shadow-[0_4px_15px_rgba(193,101,46,0.3)]">
-                      <Share2 size={14} /> Partilhar
+                    <button onClick={() => handleExport(track)} className="py-3 bg-copper-600 active:bg-copper-500 text-[var(--kmz-on-accent)] active:scale-95 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold transition-all shadow-lg">
+                      <Share2 size={14} /> Compartilhar
                     </button>
                   </div>
                 </div>
@@ -1171,7 +1193,7 @@ export default function App() {
         {activeTab === 'credits' && (
           <div className="space-y-6 animate-in fade-in duration-300 flex flex-col items-center justify-center h-full pt-6 pb-6 overflow-y-auto">
             <div className="text-center w-full max-w-sm">
-                <div className="w-24 h-24 bg-[#1C1712] border border-white/5 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-xl">
+                <div className="w-24 h-24 bg-ink-900 border border-[var(--kmz-border)] rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-xl">
                     <Piano size={40} className="text-copper-500" />
                 </div>
                 <h2 className="text-2xl font-display font-black text-ivory mb-1 tracking-wide">KMZ TomPlay</h2>
@@ -1182,15 +1204,42 @@ export default function App() {
                     Processamento 100% local — nenhum áudio sai do seu aparelho.
                 </p>
 
-                <div className="bg-[#1C1712] p-6 rounded-3xl border border-white/5 text-left shadow-lg">
+
+                <div className="bg-ink-900 p-6 rounded-3xl border border-[var(--kmz-border)] text-left shadow-lg mb-4">
+                    <p className="text-ivory-faint text-[10px] uppercase tracking-widest font-bold mb-4 flex items-center gap-2"><Palette size={14} className="text-copper-500" /> Aparência</p>
+                    <div className="grid grid-cols-3 gap-2 mb-5" role="group" aria-label="Modo do tema">
+                      {[{ id: 'light', label: 'Claro', Icon: Sun }, { id: 'dark', label: 'Escuro', Icon: Moon }, { id: 'system', label: 'Sistema', Icon: Smartphone }].map(({ id, label, Icon }) => (
+                        <button key={id} onClick={() => setTheme((t) => ({ ...t, mode: id }))} aria-pressed={theme.mode === id}
+                          className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-all ${theme.mode === id ? 'bg-copper-600 text-[var(--kmz-on-accent)]' : 'bg-ink-800 text-ivory/90'}`}>
+                          <Icon size={14} /> {label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-ivory-faint text-[10px] uppercase tracking-widest font-bold mb-3">Cor do app</p>
+                    <div className="flex flex-wrap gap-2.5 mb-4">
+                      {PRESET_ACCENTS.map((preset) => (
+                        <button key={preset.value} title={preset.name} aria-label={`Cor ${preset.name}`} aria-pressed={theme.accent === preset.value}
+                          onClick={() => setTheme((t) => ({ ...t, accent: preset.value }))}
+                          className={`w-10 h-10 rounded-full active:scale-90 transition-all ${theme.accent === preset.value ? 'ring-2 ring-offset-2 ring-copper-500 ring-offset-ink-900' : ''}`}
+                          style={{ backgroundColor: preset.value }} />
+                      ))}
+                      <label className="w-10 h-10 rounded-full overflow-hidden relative cursor-pointer active:scale-90 transition-all border border-[var(--kmz-border)]"
+                        style={{ background: 'conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)' }} title="Cor livre" aria-label="Escolher cor livre">
+                        <input type="color" value={theme.accent} onChange={(e) => setTheme((t) => ({ ...t, accent: e.target.value }))}
+                          className="absolute inset-0 opacity-0 cursor-pointer" aria-label="Escolher cor livre" />
+                      </label>
+                    </div>
+                    <p className="text-ivory-faint text-[11px]">A cor vale no app inteiro, com contraste ajustado automaticamente. A preferência fica salva neste aparelho.</p>
+                </div>
+                <div className="bg-ink-900 p-6 rounded-3xl border border-[var(--kmz-border)] text-left shadow-lg">
                     <p className="text-ivory-faint text-[10px] uppercase tracking-widest font-bold mb-1">Criador</p>
                     <p className="text-ivory font-bold text-sm mb-6">Kauã Mazur dos Reis</p>
 
-                    <p className="text-ivory-faint text-[10px] uppercase tracking-widest font-bold mb-1">Contacto</p>
+                    <p className="text-ivory-faint text-[10px] uppercase tracking-widest font-bold mb-1">Contato</p>
                     <a href="mailto:kmzsuportt1@gmail.com" className="text-copper-400 font-bold text-sm">kmzsuportt1@gmail.com</a>
                 </div>
 
-                <div className="bg-[#1C1712] p-6 rounded-3xl border border-white/5 text-left shadow-lg mt-4">
+                <div className="bg-ink-900 p-6 rounded-3xl border border-[var(--kmz-border)] text-left shadow-lg mt-4">
                     <p className="text-ivory-faint text-[10px] uppercase tracking-widest font-bold mb-4">Bibliotecas de código aberto</p>
 
                     <div className="mb-4">
@@ -1227,27 +1276,30 @@ export default function App() {
                 <p className="text-ivory-faint text-[10px] mt-6">
                     Feito com processamento 100% offline · Nenhum dado sai do aparelho
                 </p>
+                <p className="text-ivory-faint text-[10px] mt-2 font-semibold">
+                    © 2026 Kauã Mazur dos Reis / KMZ — todos os direitos reservados
+                </p>
             </div>
           </div>
         )}
       </main>
 
       {/* Navegação Inferior */}
-      <nav className="fixed bottom-0 w-full max-w-md bg-[#0F0B08]/95 backdrop-blur-xl border-t border-white/5 flex justify-between px-3 py-2 pb-safe-area z-30">
-        <button onClick={() => setActiveTab('studio')} className={`flex flex-col items-center justify-center gap-1 p-2 w-1/4 rounded-xl transition-all active:scale-90 ${activeTab === 'studio' ? 'text-white' : 'text-ivory-faint'}`}>
+      <nav className="fixed bottom-0 w-full max-w-md bg-ink-975/95 backdrop-blur-xl border-t border-[var(--kmz-border)] flex justify-between px-3 py-2 pb-safe-area z-30">
+        <button onClick={() => setActiveTab('studio')} className={`flex flex-col items-center justify-center gap-1 p-2 w-1/4 rounded-xl transition-all active:scale-90 ${activeTab === 'studio' ? 'text-ivory' : 'text-ivory-faint'}`}>
           <Settings2 size={20} className={activeTab === 'studio' ? 'text-copper-500' : ''} />
           <span className="text-[10px] font-semibold">Básico</span>
         </button>
-        <button onClick={() => setActiveTab('pro')} className={`flex flex-col items-center justify-center gap-1 p-2 w-1/4 rounded-xl transition-all active:scale-90 ${activeTab === 'pro' ? 'text-white' : 'text-ivory-faint'}`}>
+        <button onClick={() => setActiveTab('pro')} className={`flex flex-col items-center justify-center gap-1 p-2 w-1/4 rounded-xl transition-all active:scale-90 ${activeTab === 'pro' ? 'text-ivory' : 'text-ivory-faint'}`}>
           <Sliders size={20} className={activeTab === 'pro' ? 'text-copper-500' : ''} />
           <span className="text-[10px] font-semibold">Mixer</span>
         </button>
-        <button onClick={() => setActiveTab('library')} className={`flex flex-col items-center justify-center gap-1 p-2 w-1/4 rounded-xl transition-all active:scale-90 relative ${activeTab === 'library' ? 'text-white' : 'text-ivory-faint'}`}>
+        <button onClick={() => setActiveTab('library')} className={`flex flex-col items-center justify-center gap-1 p-2 w-1/4 rounded-xl transition-all active:scale-90 relative ${activeTab === 'library' ? 'text-ivory' : 'text-ivory-faint'}`}>
           <FolderDown size={20} className={activeTab === 'library' ? 'text-copper-500' : ''} />
           <span className="text-[10px] font-semibold">Salvos</span>
           {library.length > 0 && <span className="absolute top-2 right-6 w-2 h-2 bg-copper-500 rounded-full"></span>}
         </button>
-        <button onClick={() => setActiveTab('credits')} className={`flex flex-col items-center justify-center gap-1 p-2 w-1/4 rounded-xl transition-all active:scale-90 ${activeTab === 'credits' ? 'text-white' : 'text-ivory-faint'}`}>
+        <button onClick={() => setActiveTab('credits')} className={`flex flex-col items-center justify-center gap-1 p-2 w-1/4 rounded-xl transition-all active:scale-90 ${activeTab === 'credits' ? 'text-ivory' : 'text-ivory-faint'}`}>
           <User size={20} className={activeTab === 'credits' ? 'text-copper-500' : ''} />
           <span className="text-[10px] font-semibold">Créditos</span>
         </button>

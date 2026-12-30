@@ -1,7 +1,7 @@
 {
   "name": "kmz-tomplay",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "KMZ TomPlay - ajuste de tom de playback com Capacitor",
   "author": "Kauã Mazur dos Reis <kmzsuportt1@gmail.com>",
   "type": "module",
@@ -12,7 +12,7 @@
     "android:init": "cap add android",
     "android:build": "vite build && cap sync android",
     "android:open": "cap open android",
-    "test": "node tools/check-release-config.mjs && node tools/test-audio-utils.mjs"
+    "test": "node tools/check-release-config.mjs && node tools/test-audio-utils.mjs && node tools/test-theme.mjs"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",

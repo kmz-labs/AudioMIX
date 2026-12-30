@@ -3,9 +3,17 @@
 @tailwind utilities;
 
 /* Estilos nativos para comportamento de App no telemóvel */
+:root {
+  --kmz-bg-rgb: 20 16 13; --kmz-deep-rgb: 15 11 8; --kmz-surface-rgb: 28 23 18;
+  --kmz-elevated-rgb: 36 30 23; --kmz-hover-rgb: 46 39 29;
+  --kmz-text-rgb: 237 230 214; --kmz-dim-rgb: 184 175 160; --kmz-faint-rgb: 150 140 126;
+  --kmz-border: rgba(255,255,255,0.08);
+  --kmz-accent-rgb: 193 101 46; --kmz-accent-strong-rgb: 158 83 38;
+  --kmz-accent-soft-rgb: 211 133 86; --kmz-on-accent: #ffffff;
+}
 body {
-  background-color: #14100D;
-  color: #EDE6D6;
+  background-color: rgb(var(--kmz-bg-rgb));
+  color: rgb(var(--kmz-text-rgb));
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
 }
@@ -16,7 +24,7 @@ body {
 /* Scrollbar invisível/elegante */
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #2E271D; border-radius: 10px; }
+::-webkit-scrollbar-thumb { background: rgb(var(--kmz-hover-rgb)); border-radius: 10px; }
 
 /* Números tabulares para os relógios/valores numéricos não "dançarem" */
 .font-mono {
