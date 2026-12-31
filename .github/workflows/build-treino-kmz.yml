@@ -47,7 +47,7 @@ jobs:
             exit 1
           fi
           CODE=$((10000 + GITHUB_RUN_NUMBER))
-          NAME="0.4.2+$GITHUB_RUN_NUMBER"
+          NAME="0.4.3+$GITHUB_RUN_NUMBER"
           python3 -m pip install --quiet cairosvg==2.7.1
           for pair in "36 ldpi" "48 mdpi" "72 hdpi" "96 xhdpi" "144 xxhdpi" "192 xxxhdpi"; do
             set -- $pair
