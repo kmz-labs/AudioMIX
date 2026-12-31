@@ -1,4 +1,4 @@
-name: Build SecurityCam assinado (via secrets KMZ deste repo)
+name: Build SecurityCam 1.3.3 assinado ic_launcher_kmz (via secrets KMZ deste repo)
 
 # Uso temporário e manual: o repo Security-Cam ainda não tem os secrets KMZ,
 # então este workflow (hospedado no repo do TomPlay/AudioMIX, que já tem os
@@ -96,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$APKSIGNER" verify --verbose --print-certs artifacts/SecurityCam-android.apk | head -20
+          "$APKSIGNER" verify --verbose --print-certs artifacts/SecurityCam-android.apk | head -20; AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1); "$AAPT" dump resources artifacts/SecurityCam-android.apk | grep ic_launcher_kmz; "$AAPT" dump badging artifacts/SecurityCam-android.apk | grep "versionName='1.3.3"; echo "ic_launcher_kmz 1.3.3 no APK OK"
 
       - uses: actions/upload-artifact@v4
         with:
