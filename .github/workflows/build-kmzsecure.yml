@@ -1,6 +1,6 @@
 name: Build KMZ Secure assinado (via secrets KMZ deste repo)
 # Hospedado em kmz-labs/AudioMIX (secrets KMZ já cadastrados). Checkout criptrografy,
-# compila APK release assinado chave fixa KMZ. Só artifact — NÃO publica release. v2.2.1: plugin local kmz-system-bars, AndroidEdgeToEdge, sem fundo preto fixo.
+# compila APK release assinado chave fixa KMZ. Só artifact — NÃO publica release. v2.2.2: plugin local kmz-system-bars, AndroidEdgeToEdge, sem fundo preto fixo.
 on:
   workflow_dispatch:
 permissions:
@@ -45,7 +45,7 @@ jobs:
             exit 1
           fi
           CODE=$((24000 + GITHUB_RUN_NUMBER))
-          NAME="2.2.1+$GITHUB_RUN_NUMBER"
+          NAME="2.2.2+$GITHUB_RUN_NUMBER"
           npm install -g cordova@13.0.0
           cordova create app com.kmz.secure "KMZ Secure"
           cd app
