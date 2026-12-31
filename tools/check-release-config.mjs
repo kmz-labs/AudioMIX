@@ -7,7 +7,7 @@ const cap = JSON.parse(readFileSync('capacitor.config.json', 'utf8'));
 if (!existsSync('package-lock.json')) fail('package-lock.json ausente (npm ci exige lockfile)');
 const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
 if (lock.version !== pkg.version) fail('versão do lockfile difere do package.json');
-if (pkg.version !== '1.2.1') fail(`versão esperada 1.2.1, package.json tem ${pkg.version}`);
+if (pkg.version !== '1.2.2') fail(`versão esperada 1.2.2, package.json tem ${pkg.version}`);
 if (lock.packages?.['']?.version !== pkg.version) fail('versão raiz do lockfile difere do package.json');
 if (!lock.packages?.['']?.devDependencies?.['@capacitor/assets']) {
   fail('@capacitor/assets precisa estar em devDependencies e no lockfile');

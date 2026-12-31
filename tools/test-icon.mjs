@@ -1,4 +1,4 @@
-// Regressão do ícone launcher (TomPlay 1.2.0 voltou ao ícone antigo; manter na 1.2.1):
+// Regressão do ícone launcher (TomPlay 1.2.0 voltou ao ícone antigo; manter na 1.2.2):
 // 1) assets/icon.png tem que ser exatamente o PNG aprovado do icon.svg;
 // 2) o workflow gera os assets antes de configurar o Android/Gradle;
 // 3) fix_android_launcher_icon.py acerta adaptive+round+monochrome,
@@ -24,9 +24,65 @@ if (!fs.readFileSync(generatedPath).equals(approved)) {
   fail('assets/icon.png difere do ícone aprovado do icon.svg (ícone antigo?)');
 }
 
+// 1b) Arte aprovada: cantos escuros (sem moldura branca) e verde do T presente.
+// Decodifica o PNG gerado com zlib (filtro por linha) só para amostrar pixels.
+{
+  const png = fs.readFileSync(generatedPath);
+  let off = 8; const idat = [];
+  let colorType = -1;
+  while (off + 8 <= png.length) {
+    const len = png.readUInt32BE(off); const type = png.toString('ascii', off + 4, off + 8);
+    if (type === 'IHDR') colorType = png[off + 8 + 9];
+    if (type === 'IDAT') idat.push(png.subarray(off + 8, off + 8 + len));
+    off += 12 + len;
+  }
+  const channels = { 2: 3, 6: 4 }[colorType];
+  if (!channels) fail(`icon.png color_type=${colorType} inesperado (esperado RGB/RGBA)`);
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const stride = 1024 * channels;
+  const rows = [];
+  let prev = Buffer.alloc(stride);
+  for (let y = 0; y < 1024; y++) {
+    const f = raw[y * (stride + 1)];
+    const line = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
+    for (let i = 0; i < stride; i++) {
+      const a = i >= channels ? line[i - channels] : 0;
+      const b = prev[i];
+      const c = i >= channels ? prev[i - channels] : 0;
+      let v = line[i];
+      if (f === 1) v = (v + a) & 0xff;
+      else if (f === 2) v = (v + b) & 0xff;
+      else if (f === 3) v = (v + ((a + b) >> 1)) & 0xff;
+      else if (f === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        v = (v + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 0xff;
+      } else if (f !== 0) fail(`icon.png filtro PNG ${f} desconhecido`);
+      line[i] = v;
+    }
+    rows.push(line); prev = line;
+  }
+  const px = (x, y) => [rows[y][x * channels], rows[y][x * channels + 1], rows[y][x * channels + 2]];
+  for (const [x, y] of [[2, 2], [1021, 2], [2, 1021], [1021, 1021]]) {
+    const [r, g, b] = px(x, y);
+    if (r > 80 || g > 80 || b > 80) fail(`canto (${x},${y}) claro demais (${r},${g},${b}): moldura branca da arte?`);
+  }
+  let green = 0;
+  for (let y = 0; y < 1024; y += 4) for (let x = 0; x < 1024; x += 4) {
+    const [r, g, b] = px(x, y);
+    if (g > 180 && r < 90 && b < 130) green++;
+  }
+  if (green < 500) fail(`verde do T quase ausente no icon.png (${green} amostras): ícone trocado?`);
+}
+
 // 2) Ordem no workflow + gancho no configure (sem editar o workflow).
 const workflow = fs.readFileSync(path.join(root, '.github/workflows/build-apk.yml'), 'utf8');
 const assetsAt = workflow.indexOf('capacitor-assets generate');
+const testAt = workflow.indexOf('npm test');
+const buildAt = workflow.indexOf('npm run build');
+if (testAt < 0 || buildAt < 0 || testAt > assetsAt || buildAt > assetsAt) {
+  fail('workflow precisa rodar npm test/build (pretest/prebuild geram assets/icon.png) antes do capacitor-assets');
+}
 const configureAt = workflow.indexOf('configure_android_release.py');
 if (assetsAt < 0 || configureAt < 0 || configureAt < assetsAt) {
   fail('workflow precisa rodar capacitor-assets antes do configure_android_release.py');

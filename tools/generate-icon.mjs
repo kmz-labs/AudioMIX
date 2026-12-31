@@ -1,7 +1,10 @@
 // Gera assets/icon.png (1024) a partir de assets/icon.svg (PNG embutido),
 // para o capacitor-assets usar o ícone aprovado do TomPlay no APK.
 //
-// assets/icon.png é GERADO (não versionado): a fonte única é o icon.svg.
+// assets/icon.png é GERADO (não versionado): a fonte única é o icon.svg,
+// cujo PNG embutido veio da arte aprovada do TomPlay (T equalizador verde
+// com play, fundo escuro; cantos brancos da arte preenchidos com o fundo
+// #1E1D26 para o launcher adaptativo não mostrar moldura branca).
 // Antes ele ficava commitado com o ícone antigo e só era sobrescrito no
 // prebuild; qualquer caminho que rodasse o capacitor-assets sem build
 // antes embarcava o ícone velho. Roda no pretest e no prebuild.
