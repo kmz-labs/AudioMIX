@@ -47,13 +47,13 @@ jobs:
             exit 1
           fi
           CODE=$((10000 + GITHUB_RUN_NUMBER))
-          NAME="0.4.3+$GITHUB_RUN_NUMBER"
+          NAME="0.4.4+$GITHUB_RUN_NUMBER"
           python3 -m pip install --quiet cairosvg==2.7.1
           for pair in "36 ldpi" "48 mdpi" "72 hdpi" "96 xhdpi" "144 xxhdpi" "192 xxxhdpi"; do
             set -- $pair
             python3 -m cairosvg res/android/icon.svg -o "res/android/icon-$1-$2.png" -W "$1" -H "$1"
           done
-          sed -i "s/version=\"0.4.1\" android-versionCode=\"10000\"/version=\"$NAME\" android-versionCode=\"$CODE\"/" config.xml
+          sed -i "s/version=\"0.4.4\" android-versionCode=\"10000\"/version=\"$NAME\" android-versionCode=\"$CODE\"/" config.xml
           grep -q "com.kmz.treino" config.xml && grep -q "<name>Treino KMZ</name>" config.xml
           ! grep -qi cordova-plugin-splashscreen config.xml && echo "sem plugin splash OK"
           npm install -g cordova@13.0.0
@@ -89,7 +89,7 @@ jobs:
           if 'showInitialSplashScreen' not in x:
               x=x.replace('    @Override\n    public void onCreate','    @Override\n    protected boolean showInitialSplashScreen() { return false; }\n\n    @Override\n    public void onCreate',1)
           assert 'showInitialSplashScreen() { return false; }' in x
-          main.write_text(x)
+          main.write_text(x); [p.unlink() for p in android.rglob('ic_launcher*') if p.is_file() and not p.name.startswith('ic_launcher_kmz')]; icons=[str(p) for p in android.rglob('ic_launcher*') if p.is_file()]; print('icones restantes:',icons); assert icons and all('ic_launcher_kmz' in i for i in icons), icons; manifest.write_text(manifest.read_text().replace('@mipmap/ic_launcher_round"','@mipmap/ic_launcher_kmz_round"').replace('@mipmap/ic_launcher"','@mipmap/ic_launcher_kmz"')); assert '@mipmap/ic_launcher_kmz' in manifest.read_text()
           for p in [manifest,themes,main]:
               assert 'ic_cdv_splashscreen' not in p.read_text(), p
           assert not list((android/'res').rglob('*splash*'))
@@ -107,7 +107,7 @@ jobs:
             if "$AAPT" dump resources "$APK" | grep -qi 'ic_cdv_splashscreen'; then echo "::error::resources contém ic_cdv_splashscreen"; exit 1; fi
             if "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -qi 'Theme.App.SplashScreen'; then echo "::error::manifest usa Theme.App.SplashScreen"; exit 1; fi
           fi
-          echo "APK sem splash Cordova OK"
+          echo "APK sem splash Cordova OK"; unzip -l "$APK" | grep ic_launcher_kmz; echo "ic_launcher_kmz no APK OK"
           cp "$APK" ../artifacts/Treino-KMZ-android.apk
           cd ../artifacts && sha256sum Treino-KMZ-android.apk | tee SHA256SUMS.txt && ls -lh
           echo "Treino KMZ $NAME versionCode $CODE"
