@@ -107,7 +107,7 @@ jobs:
             if "$AAPT" dump resources "$APK" | grep -qi 'ic_cdv_splashscreen'; then echo "::error::resources contém ic_cdv_splashscreen"; exit 1; fi
             if "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -qi 'Theme.App.SplashScreen'; then echo "::error::manifest usa Theme.App.SplashScreen"; exit 1; fi
           fi
-          echo "APK sem splash Cordova OK"; unzip -l "$APK" | grep ic_launcher_kmz; echo "ic_launcher_kmz no APK OK"
+          echo "APK sem splash Cordova OK"; "$AAPT" dump resources "$APK" | grep ic_launcher_kmz; echo "ic_launcher_kmz no APK OK"
           cp "$APK" ../artifacts/Treino-KMZ-android.apk
           cd ../artifacts && sha256sum Treino-KMZ-android.apk | tee SHA256SUMS.txt && ls -lh
           echo "Treino KMZ $NAME versionCode $CODE"
