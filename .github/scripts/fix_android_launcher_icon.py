@@ -3,7 +3,7 @@
 
 Uso: fix_android_launcher_icon.py <android/app/src/main/res>
 
-Contexto (TomPlay 1.2.0): o `cap add android` cria o template padrão do
+Contexto (TomPlay 1.2.0, mantido na 1.2.1): o `cap add android` cria o template padrão do
 Android (vetores `drawable/ic_launcher_background.xml` e
 `drawable-v24/ic_launcher_foreground.xml`, o robozinho) e o
 `capacitor-assets generate --android` em modo fácil (só `assets/icon.png`)

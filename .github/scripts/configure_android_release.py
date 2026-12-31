@@ -27,6 +27,10 @@ signed = "--signed" in sys.argv[4:]
 
 if not version_code.isdigit() or int(version_code) <= 1:
     raise SystemExit("versionCode inválido")
+# Piso da 1.2.1: o APK 1.2.0 entregue tinha versionCode 10088; recusar
+# qualquer código <= 10088 para nunca gerar APK que não atualiza por cima.
+if int(version_code) <= 10088:
+    raise SystemExit(f"versionCode {version_code} <= 10088 (1.2.0): build recusado")
 if not re.fullmatch(r"[0-9A-Za-z.+_-]+", version_name):
     raise SystemExit("versionName inválido")
 

@@ -1,4 +1,4 @@
-// Regressão do ícone launcher (TomPlay 1.2.0 voltou ao ícone antigo):
+// Regressão do ícone launcher (TomPlay 1.2.0 voltou ao ícone antigo; manter na 1.2.1):
 // 1) assets/icon.png tem que ser exatamente o PNG aprovado do icon.svg;
 // 2) o workflow gera os assets antes de configurar o Android/Gradle;
 // 3) fix_android_launcher_icon.py acerta adaptive+round+monochrome,
