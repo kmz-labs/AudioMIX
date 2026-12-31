@@ -131,7 +131,7 @@ jobs:
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1 || true)
           if [ -n "$APKSIGNER" ]; then "$APKSIGNER" verify --verbose --print-certs artifacts/KMZ-Secure-android.apk | head -20; fi
           if [ -n "$AAPT" ]; then "$AAPT" dump badging artifacts/KMZ-Secure-android.apk | grep -E "^package:|application-label:"; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: KMZ-Secure-android-assinado
           path: |
