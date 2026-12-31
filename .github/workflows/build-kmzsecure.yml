@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout criptrografy (KMZ Secure)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: kmz-labs/criptrografy
           ref: main
