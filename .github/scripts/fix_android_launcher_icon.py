@@ -3,7 +3,7 @@
 
 Uso: fix_android_launcher_icon.py <android/app/src/main/res>
 
-Contexto (TomPlay 1.2.0, mantido na 1.2.1): o `cap add android` cria o template padrão do
+Contexto (TomPlay 1.2.0-1.2.2; renomeação na 1.2.3): o `cap add android` cria o template padrão do
 Android (vetores `drawable/ic_launcher_background.xml` e
 `drawable-v24/ic_launcher_foreground.xml`, o robozinho) e o
 `capacitor-assets generate --android` em modo fácil (só `assets/icon.png`)
@@ -22,13 +22,25 @@ caminhos debug e assinado) e, de forma idempotente:
    (falha o build se faltar, em vez de embarcar ícone padrão em silêncio);
 2. troca o fundo branco por fundo sólido escuro amostrado do canto do
    foreground novo, full-bleed (sem inset no background);
-3. gera `ic_launcher_monochrome.png` por densidade a partir do verde do
-   foreground (silhueta branca em transparência, p/ ícone temático);
-4. reescreve `mipmap-anydpi-v26/ic_launcher.xml` e `ic_launcher_round.xml`
-   apontando background/foreground/monochrome para os PNGs novos;
-5. apaga os vetores padrão órfãos e acerta a cor
-   `@color/ic_launcher_background` para o mesmo tom escuro;
-6. confere que o AndroidManifest usa `@mipmap/ic_launcher` (+ roundIcon).
+3. gera o monochrome por densidade a partir do verde do foreground
+   (silhueta branca em transparência, p/ ícone temático);
+4. RENOMEIA todo o recurso launcher `ic_launcher*` para
+   `ic_launcher_kmz*` (legacy, `_round`, `_foreground`, `_background`,
+   `_monochrome`, adaptive XMLs e a cor de fundo): nome de recurso novo
+   força o launcher a reler o ícone em vez de reaproveitar o cache do
+   nome antigo, que era o que mantinha o ícone velho na tela inicial;
+5. reescreve `mipmap-anydpi-v26/ic_launcher_kmz.xml` e
+   `ic_launcher_kmz_round.xml` apontando background/foreground/monochrome
+   para os PNGs renomeados, e apaga os adaptive XMLs de nome antigo;
+6. apaga os vetores padrão órfãos e qualquer recurso `ic_launcher*` de
+   nome antigo que sobre, e acerta a cor
+   `@color/ic_launcher_kmz_background` para o mesmo tom escuro;
+7. reescreve o AndroidManifest para `android:icon=@mipmap/ic_launcher_kmz`
+   e `android:roundIcon=@mipmap/ic_launcher_kmz_round` (falha o build se
+   o manifesto não ficar exatamente assim).
+
+Idempotente: rodar de novo sobre um `res/` já renomeado aceita os nomes
+`ic_launcher_kmz*` como fonte e mantém o resultado.
 
 Só biblioteca padrão (zlib/struct): o runner do GitHub não garante Pillow.
 """
@@ -41,15 +53,23 @@ from pathlib import Path
 DENSITIES = ("ldpi", "mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
 REQUIRED = ("ic_launcher.png", "ic_launcher_round.png",
             "ic_launcher_foreground.png", "ic_launcher_background.png")
+# Nome antigo (template/capacitor-assets) -> nome KMZ (1.2.3+).
+RENAMES = {
+    "ic_launcher.png": "ic_launcher_kmz.png",
+    "ic_launcher_round.png": "ic_launcher_kmz_round.png",
+    "ic_launcher_foreground.png": "ic_launcher_kmz_foreground.png",
+    "ic_launcher_background.png": "ic_launcher_kmz_background.png",
+    "ic_launcher_monochrome.png": "ic_launcher_kmz_monochrome.png",
+}
 
 ADAPTIVE_XML = """<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@mipmap/ic_launcher_background" />
+    <background android:drawable="@mipmap/ic_launcher_kmz_background" />
     <foreground>
-        <inset android:drawable="@mipmap/ic_launcher_foreground" android:inset="16.7%" />
+        <inset android:drawable="@mipmap/ic_launcher_kmz_foreground" android:inset="16.7%" />
     </foreground>
     <monochrome>
-        <inset android:drawable="@mipmap/ic_launcher_monochrome" android:inset="16.7%" />
+        <inset android:drawable="@mipmap/ic_launcher_kmz_monochrome" android:inset="16.7%" />
     </monochrome>
 </adaptive-icon>
 """
@@ -174,17 +194,24 @@ def fix_launcher_icon(res_dir):
     if not res.is_dir():
         fail(f"pasta res não encontrada: {res}")
 
+    def source(folder, old_name):
+        """PNG fonte: nome antigo, ou o KMZ se já renomeado (idempotência)."""
+        old = folder / old_name
+        if old.is_file():
+            return old
+        return folder / RENAMES[old_name]
+
     # 1) PNGs novos precisam existir em todas as densidades.
     for density in DENSITIES:
         folder = res / f"mipmap-{density}"
         for name in REQUIRED:
-            target = folder / name
+            target = source(folder, name)
             if not target.is_file() or target.stat().st_size == 0:
                 fail(f"faltando {target} (capacitor-assets não gerou o ícone novo?)")
 
     # Cor de fundo: canto do foreground novo (fundo escuro aprovado),
     # nunca o branco padrão do modo fácil do capacitor-assets.
-    fg_w, fg_h, fg_rows = read_png(res / "mipmap-xxxhdpi" / "ic_launcher_foreground.png")
+    fg_w, fg_h, fg_rows = read_png(source(res / "mipmap-xxxhdpi", "ic_launcher_foreground.png"))
     corner = fg_rows[min(2, fg_h - 1)][8:12]
     bg_rgb = tuple(corner[:3])
     if bg_rgb == (255, 255, 255):
@@ -193,13 +220,18 @@ def fix_launcher_icon(res_dir):
 
     for density in DENSITIES:
         folder = res / f"mipmap-{density}"
-        # 2) Background sólido escuro, mesmo tamanho do gerado.
-        bg_w, bg_h = png_size(folder / "ic_launcher_background.png")
+        # 2) Background sólido escuro, mesmo tamanho do gerado, já no
+        #    nome KMZ; o de nome antigo sai.
+        bg_src = source(folder, "ic_launcher_background.png")
+        bg_w, bg_h = png_size(bg_src)
         solid = bytes((*bg_rgb, 255)) * bg_w
-        write_png(folder / "ic_launcher_background.png", bg_w, bg_h, [solid] * bg_h)
+        write_png(folder / RENAMES["ic_launcher_background.png"],
+                  bg_w, bg_h, [solid] * bg_h)
+        if bg_src.name != RENAMES["ic_launcher_background.png"]:
+            bg_src.unlink()
 
         # 3) Monochrome: silhueta do verde (T equalizador + play).
-        w, h, rows = read_png(folder / "ic_launcher_foreground.png")
+        w, h, rows = read_png(source(folder, "ic_launcher_foreground.png"))
         mono_rows = []
         for row in rows:
             out = bytearray(w * 4)
@@ -209,43 +241,124 @@ def fix_launcher_icon(res_dir):
                 alpha = 0 if green <= 0 else min(255, green * 255 // 120)
                 out[x * 4:x * 4 + 4] = bytes((255, 255, 255, alpha))
             mono_rows.append(bytes(out))
-        write_png(folder / "ic_launcher_monochrome.png", w, h, mono_rows)
+        write_png(folder / RENAMES["ic_launcher_monochrome.png"], w, h, mono_rows)
 
-    # 4) Adaptive (normal + round) apontando para os PNGs novos.
+        # 4) Renomeia legacy/round/foreground p/ ic_launcher_kmz*.
+        for old_name in ("ic_launcher.png", "ic_launcher_round.png",
+                         "ic_launcher_foreground.png"):
+            old = folder / old_name
+            if old.is_file():
+                old.replace(folder / RENAMES[old_name])
+
+    # 5) Adaptive (normal + round) com nome KMZ, apontando para os PNGs
+    #    renomeados; os adaptive de nome antigo saem.
     adaptive_dir = res / "mipmap-anydpi-v26"
     adaptive_dir.mkdir(parents=True, exist_ok=True)
-    for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+    for name in ("ic_launcher_kmz.xml", "ic_launcher_kmz_round.xml"):
         (adaptive_dir / name).write_text(ADAPTIVE_XML, encoding="utf-8")
+    for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+        (adaptive_dir / name).unlink(missing_ok=True)
 
-    # 5) Vetores padrão do template (robozinho/grade) fora do APK e
-    #    cor de fundo coerente onde ela estiver definida.
+    # 6) Vetores padrão do template (robozinho/grade) fora do APK e
+    #    cor de fundo renomeada/coerente onde ela estiver definida.
     removed = []
     for vector in sorted(res.glob("drawable*/ic_launcher_*.xml")):
+        if vector.name.startswith("ic_launcher_kmz"):
+            continue
         vector.unlink()
         removed.append(str(vector.relative_to(res)))
     for values in sorted(res.glob("values*/*.xml")):
         text = values.read_text(encoding="utf-8")
         new_text, n = re.subn(
-            r'(<color\s+name="ic_launcher_background">)[^<]*(</color>)',
-            rf"\g<1>{bg_hex}\g<2>", text)
-        if n:
-            values.write_text(new_text, encoding="utf-8")
+            r'<color\s+name="ic_launcher(?:_kmz)?_background">[^<]*</color>',
+            f'<color name="ic_launcher_kmz_background">{bg_hex}</color>', text)
+        new_text = new_text.replace("@color/ic_launcher_background",
+                                    "@color/ic_launcher_kmz_background")
+        target = values
+        if values.name == "ic_launcher_background.xml":
+            target = values.with_name("ic_launcher_kmz_background.xml")
+        if n or new_text != text or target != values:
+            target.write_text(new_text, encoding="utf-8")
+            if target != values:
+                values.unlink()
+                removed.append(str(values.relative_to(res)))
 
-    # Nenhum XML pode continuar apontando para os vetores padrão apagados.
+    # Referências XML restantes ao nome antigo viram KMZ (ordem: o mais
+    # longo primeiro, para _round/_foreground não casarem com o base).
     for xml in sorted(res.rglob("*.xml")):
-        if "@drawable/ic_launcher" in xml.read_text(encoding="utf-8", errors="ignore"):
+        text = xml.read_text(encoding="utf-8", errors="ignore")
+        new_text = text
+        for old_ref, new_ref in (
+                ("@mipmap/ic_launcher_round", "@mipmap/ic_launcher_kmz_round"),
+                ("@mipmap/ic_launcher_foreground",
+                 "@mipmap/ic_launcher_kmz_foreground"),
+                ("@mipmap/ic_launcher_background",
+                 "@mipmap/ic_launcher_kmz_background"),
+                ("@mipmap/ic_launcher_monochrome",
+                 "@mipmap/ic_launcher_kmz_monochrome")):
+            new_text = new_text.replace(old_ref, new_ref)
+        new_text = re.sub(r"@mipmap/ic_launcher(?![\w])",
+                          "@mipmap/ic_launcher_kmz", new_text)
+        if new_text != text:
+            xml.write_text(new_text, encoding="utf-8")
+
+    # Nenhum recurso de nome antigo pode sobrar no APK.
+    for leftover in sorted(res.rglob("ic_launcher*")):
+        if leftover.is_file() and not leftover.name.startswith("ic_launcher_kmz"):
+            leftover.unlink()
+            removed.append(str(leftover.relative_to(res)))
+
+    # Nenhum XML pode continuar apontando para os vetores padrão apagados
+    # nem para qualquer recurso launcher de nome antigo.
+    for xml in sorted(res.rglob("*.xml")):
+        text = xml.read_text(encoding="utf-8", errors="ignore")
+        if re.search(r"@drawable/ic_launcher(?!_kmz)", text):
             fail(f"{xml.relative_to(res)} ainda referencia @drawable/ic_launcher_* (vetor padrão)")
+        if re.search(r"@(?:mipmap|color)/ic_launcher(?!_kmz)", text):
+            fail(f"{xml.relative_to(res)} ainda referencia recurso ic_launcher de nome antigo")
 
-    # 6) Manifest precisa usar o launcher (e o round) corrigidos.
+    # 7) Manifest: android:icon/roundIcon no recurso renomeado.
     manifest = res.parent / "AndroidManifest.xml"
-    if manifest.is_file():
-        text = manifest.read_text(encoding="utf-8")
-        if "@mipmap/ic_launcher" not in text:
-            fail("AndroidManifest.xml sem android:icon=@mipmap/ic_launcher")
+    if not manifest.is_file():
+        fail(f"AndroidManifest.xml não encontrado: {manifest}")
+    text = manifest.read_text(encoding="utf-8")
+    text, n_icon = re.subn(
+        r'(android:icon\s*=\s*")@mipmap/ic_launcher(?:_kmz)?(")',
+        r"\g<1>@mipmap/ic_launcher_kmz\g<2>", text)
+    text, n_round = re.subn(
+        r'(android:roundIcon\s*=\s*")@mipmap/ic_launcher(?:_kmz)?_round(")',
+        r"\g<1>@mipmap/ic_launcher_kmz_round\g<2>", text)
+    if n_icon != 1 or n_round != 1:
+        fail(f"AndroidManifest.xml: android:icon/roundIcon launcher não "
+             f"encontrados (icon={n_icon}, roundIcon={n_round})")
+    manifest.write_text(text, encoding="utf-8")
+    written = manifest.read_text(encoding="utf-8")
+    for ref in ('android:icon="@mipmap/ic_launcher_kmz"',
+                'android:roundIcon="@mipmap/ic_launcher_kmz_round"'):
+        if ref not in written:
+            fail(f"AndroidManifest.xml sem {ref} após a renomeação")
+    if re.search(r"@mipmap/ic_launcher(?!_kmz)", written):
+        fail("AndroidManifest.xml ainda referencia @mipmap/ic_launcher antigo")
 
-    print(f"Ícone launcher corrigido: fundo {bg_hex} full-bleed, "
-          f"foreground/monochrome PNG novos, vetores padrão removidos: "
+    # Prova final: todo recurso KMZ existe, nenhum nome antigo sobrou.
+    for density in DENSITIES:
+        for new_name in RENAMES.values():
+            target = res / f"mipmap-{density}" / new_name
+            if not target.is_file() or target.stat().st_size == 0:
+                fail(f"faltando recurso renomeado {target}")
+    for name in ("ic_launcher_kmz.xml", "ic_launcher_kmz_round.xml"):
+        if not (adaptive_dir / name).is_file():
+            fail(f"faltando adaptive renomeado mipmap-anydpi-v26/{name}")
+    leftovers = [str(p.relative_to(res)) for p in sorted(res.rglob("ic_launcher*"))
+                 if p.is_file() and not p.name.startswith("ic_launcher_kmz")]
+    if leftovers:
+        fail(f"recursos de nome antigo restantes: {leftovers}")
+
+    print(f"Ícone launcher renomeado p/ ic_launcher_kmz*: fundo {bg_hex} "
+          f"full-bleed, foreground/monochrome PNG novos, removidos: "
           f"{removed if removed else 'nenhum'}")
+    print('AndroidManifest: android:icon="@mipmap/ic_launcher_kmz" '
+          'android:roundIcon="@mipmap/ic_launcher_kmz_round"')
     return bg_hex
 
 

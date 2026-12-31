@@ -1,8 +1,11 @@
-// Regressão do ícone launcher (TomPlay 1.2.0 voltou ao ícone antigo; manter na 1.2.2):
+// Regressão do ícone launcher (TomPlay 1.2.0 voltou ao ícone antigo;
+// renomeação do recurso na 1.2.3 para furar o cache do launcher):
 // 1) assets/icon.png tem que ser exatamente o PNG aprovado do icon.svg;
 // 2) o workflow gera os assets antes de configurar o Android/Gradle;
 // 3) fix_android_launcher_icon.py acerta adaptive+round+monochrome,
-//    fundo escuro full-bleed e remove os vetores padrão do template.
+//    fundo escuro full-bleed, remove os vetores padrão do template e
+//    renomeia todo ic_launcher* para ic_launcher_kmz* (manifesto incluso),
+//    sem sobrar nenhum recurso de nome antigo.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -160,16 +163,44 @@ try {
   execFileSync('python3', [script, res], { stdio: 'pipe' });
   execFileSync('python3', [script, res], { stdio: 'pipe' }); // idempotente
 
-  for (const name of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
+  for (const name of ['ic_launcher_kmz.xml', 'ic_launcher_kmz_round.xml']) {
     const xml = fs.readFileSync(path.join(res, 'mipmap-anydpi-v26', name), 'utf8');
-    if (!xml.includes('<background android:drawable="@mipmap/ic_launcher_background" />')) {
-      fail(`${name}: background precisa ser full-bleed (sem inset)`);
+    if (!xml.includes('<background android:drawable="@mipmap/ic_launcher_kmz_background" />')) {
+      fail(`${name}: background KMZ precisa ser full-bleed (sem inset)`);
     }
-    if (!xml.includes('@mipmap/ic_launcher_foreground')) fail(`${name}: sem foreground PNG novo`);
-    if (!xml.includes('<monochrome>') || !xml.includes('@mipmap/ic_launcher_monochrome')) {
-      fail(`${name}: sem camada monochrome (ícone temático)`);
+    if (!xml.includes('@mipmap/ic_launcher_kmz_foreground')) fail(`${name}: sem foreground KMZ`);
+    if (!xml.includes('<monochrome>') || !xml.includes('@mipmap/ic_launcher_kmz_monochrome')) {
+      fail(`${name}: sem camada monochrome KMZ (ícone temático)`);
     }
-    if (xml.includes('@drawable/ic_launcher')) fail(`${name}: ainda aponta para vetor padrão`);
+    if (/@(mipmap|drawable|color)\/ic_launcher(?!_kmz)/.test(xml)) {
+      fail(`${name}: ainda aponta para recurso de nome antigo`);
+    }
+  }
+  for (const name of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
+    if (fs.existsSync(path.join(res, 'mipmap-anydpi-v26', name))) {
+      fail(`adaptive de nome antigo não foi removido: ${name}`);
+    }
+  }
+  // Manifesto gerado: icon/roundIcon no recurso renomeado, nada do antigo.
+  const manifest = fs.readFileSync(
+    path.join(tmp, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+  if (!manifest.includes('android:icon="@mipmap/ic_launcher_kmz"')) {
+    fail('AndroidManifest sem android:icon="@mipmap/ic_launcher_kmz"');
+  }
+  if (!manifest.includes('android:roundIcon="@mipmap/ic_launcher_kmz_round"')) {
+    fail('AndroidManifest sem android:roundIcon="@mipmap/ic_launcher_kmz_round"');
+  }
+  if (/@mipmap\/ic_launcher(?!_kmz)/.test(manifest)) {
+    fail('AndroidManifest ainda referencia @mipmap/ic_launcher antigo');
+  }
+  // Nenhum arquivo ic_launcher* de nome antigo em todo o res/.
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
+  for (const file of walk(res)) {
+    const base = path.basename(file);
+    if (base.startsWith('ic_launcher') && !base.startsWith('ic_launcher_kmz')) {
+      fail(`recurso de nome antigo restante: ${path.relative(res, file)}`);
+    }
   }
   if (fs.existsSync(path.join(res, 'drawable-v24/ic_launcher_foreground.xml'))) {
     fail('vetor padrão drawable-v24/ic_launcher_foreground.xml não foi removido');
@@ -177,20 +208,29 @@ try {
   if (fs.existsSync(path.join(res, 'drawable/ic_launcher_background.xml'))) {
     fail('vetor padrão drawable/ic_launcher_background.xml não foi removido');
   }
-  const color = fs.readFileSync(path.join(res, 'values/ic_launcher_background.xml'), 'utf8');
-  if (color.includes('#FFFFFF')) fail('cor ic_launcher_background continuou branca');
+  if (fs.existsSync(path.join(res, 'values/ic_launcher_background.xml'))) {
+    fail('values/ic_launcher_background.xml de nome antigo não foi renomeado');
+  }
+  const color = fs.readFileSync(path.join(res, 'values/ic_launcher_kmz_background.xml'), 'utf8');
+  if (!color.includes('name="ic_launcher_kmz_background"')) fail('cor de fundo sem nome KMZ');
+  if (color.includes('#FFFFFF')) fail('cor ic_launcher_kmz_background continuou branca');
   for (const density of densities) {
-    const mono = path.join(res, `mipmap-${density}/ic_launcher_monochrome.png`);
-    if (!fs.existsSync(mono) || fs.statSync(mono).size === 0) {
-      fail(`monochrome ausente em mipmap-${density}`);
+    for (const name of ['ic_launcher_kmz.png', 'ic_launcher_kmz_round.png',
+      'ic_launcher_kmz_foreground.png', 'ic_launcher_kmz_background.png',
+      'ic_launcher_kmz_monochrome.png']) {
+      const file = path.join(res, `mipmap-${density}`, name);
+      if (!fs.existsSync(file) || fs.statSync(file).size === 0) {
+        fail(`${name} ausente em mipmap-${density}`);
+      }
     }
+    const mono = path.join(res, `mipmap-${density}/ic_launcher_kmz_monochrome.png`);
     const header = fs.readFileSync(mono);
-    if (header[25] !== 6) fail(`monochrome mipmap-${density} precisa ser RGBA (transparência)`);
-    const bg = fs.readFileSync(path.join(res, `mipmap-${density}/ic_launcher_background.png`));
-    if (bg.equals(fixturePng)) fail(`background mipmap-${density} não virou fundo sólido escuro`);
+    if (header[25] !== 6) fail(`monochrome KMZ mipmap-${density} precisa ser RGBA (transparência)`);
+    const bg = fs.readFileSync(path.join(res, `mipmap-${density}/ic_launcher_kmz_background.png`));
+    if (bg.equals(fixturePng)) fail(`background KMZ mipmap-${density} não virou fundo sólido escuro`);
   }
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-console.log('OK: ícone launcher novo (adaptive/round/monochrome, fundo escuro, sem vetor padrão).');
+console.log('OK: ícone launcher ic_launcher_kmz* (adaptive/round/monochrome, fundo escuro, manifesto KMZ, sem nome antigo nem vetor padrão).');
