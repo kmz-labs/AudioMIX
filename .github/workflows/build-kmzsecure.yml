@@ -1,6 +1,6 @@
 name: Build KMZ Secure assinado (via secrets KMZ deste repo)
 # Hospedado em kmz-labs/AudioMIX (secrets KMZ já cadastrados). Checkout criptrografy,
-# compila APK release assinado chave fixa KMZ. Só artifact — NÃO publica release. v2.2.0: plugin local kmz-system-bars, AndroidEdgeToEdge, sem fundo preto fixo.
+# compila APK release assinado chave fixa KMZ. Só artifact — NÃO publica release. v2.2.1: plugin local kmz-system-bars, AndroidEdgeToEdge, sem fundo preto fixo.
 on:
   workflow_dispatch:
 permissions:
