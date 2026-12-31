@@ -1,4 +1,4 @@
-name: Build APK KMZ TomPlay
+name: Build APK KMZ TomPlay 1.2.3 ic_launcher_kmz
 
 on:
   push:
