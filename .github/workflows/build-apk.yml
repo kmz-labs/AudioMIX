@@ -111,7 +111,7 @@ jobs:
           fi
           cp "$APK" dist/TomPlay-android.apk
           ls -lh dist/; AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1); "$AAPT" dump resources dist/TomPlay-android.apk | grep ic_launcher_kmz; "$AAPT" dump badging dist/TomPlay-android.apk | grep "versionName='1.2.3"; echo "ic_launcher_kmz 1.2.3 no APK OK"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: TomPlay-android
           path: dist/TomPlay-android.apk
