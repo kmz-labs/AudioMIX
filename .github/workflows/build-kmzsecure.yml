@@ -20,7 +20,7 @@ jobs:
           repository: kmz-labs/criptrografy
           ref: main
           path: secure
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
       - uses: actions/setup-java@v4
