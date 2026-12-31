@@ -69,7 +69,7 @@ jobs:
           npx cap add android
           python3 .github/scripts/register_native_plugins.py android/app/src/main/java/com/kmz/tomplay/MainActivity.java
           npx capacitor-assets generate --android
-          npx cap sync android
+          npx cap sync android; python3 -c 'import pathlib,shutil,re; res=pathlib.Path("android/app/src/main/res"); [shutil.copy(p,p.with_name(p.name.replace("ic_launcher","ic_launcher_kmz",1))) for p in list(res.rglob("ic_launcher*")) if p.is_file()]; [p.unlink() for p in list(res.rglob("ic_launcher*")) if p.is_file() and not p.name.startswith("ic_launcher_kmz")]; [p.write_text(re.sub(r"ic_launcher(?!_kmz)","ic_launcher_kmz",p.read_text())) for p in res.rglob("*.xml")]; m=pathlib.Path("android/app/src/main/AndroidManifest.xml"); m.write_text(re.sub(r"ic_launcher(?!_kmz)","ic_launcher_kmz",m.read_text())); icons=[str(p) for p in res.rglob("ic_launcher*") if p.is_file()]; print("icones restantes:",icons); assert icons and all("ic_launcher_kmz" in i for i in icons); assert "@mipmap/ic_launcher_kmz" in m.read_text()'
       - name: Versão crescente (atualiza por cima do antigo)
         id: versao
         run: |
@@ -110,7 +110,7 @@ jobs:
             echo "::notice::APK debug de CI (artifact), sem publicação de release."
           fi
           cp "$APK" dist/TomPlay-android.apk
-          ls -lh dist/
+          ls -lh dist/; AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1); "$AAPT" dump resources dist/TomPlay-android.apk | grep ic_launcher_kmz; "$AAPT" dump badging dist/TomPlay-android.apk | grep "versionName='1.2.3"; echo "ic_launcher_kmz 1.2.3 no APK OK"
       - uses: actions/upload-artifact@v4
         with:
           name: TomPlay-android
