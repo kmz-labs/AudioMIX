@@ -7,10 +7,18 @@ Sem --signed, apenas grava versionCode/versionName (build de CI/debug).
 Com --signed, injeta signingConfig lendo keystore/senhas de variáveis de
 ambiente (KMZ_KEYSTORE_PATH, KMZ_KEYSTORE_PASSWORD, KMZ_KEY_ALIAS,
 KMZ_KEY_PASSWORD). Nenhum segredo é escrito no arquivo.
+
+Também corrige o ícone launcher (fix_android_launcher_icon.py): este é o
+passo que o workflow roda depois do `capacitor-assets generate` e antes do
+Gradle nos dois caminhos, então é aqui que o adaptive icon é acertado sem
+depender de editar o workflow.
 """
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fix_android_launcher_icon import fix_launcher_icon
 
 path = Path(sys.argv[1])
 version_code = sys.argv[2]
@@ -60,4 +68,8 @@ if signed:
             raise SystemExit("buildTypes.release não encontrado")
 
 path.write_text(text, encoding="utf-8")
+
+# Ícone launcher: android/app/build.gradle -> android/app/src/main/res
+fix_launcher_icon(path.parent / "src" / "main" / "res")
+
 print(f"Android configurado: versionCode={version_code} versionName={version_name} signed={signed}")

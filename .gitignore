@@ -17,3 +17,6 @@ service-account*.json
 build.json
 keystore.properties
 secrets-para-github.txt
+
+# Ícone gerado do assets/icon.svg (tools/generate-icon.mjs)
+assets/icon.png

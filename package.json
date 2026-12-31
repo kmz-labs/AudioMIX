@@ -12,7 +12,8 @@
     "android:init": "cap add android",
     "android:build": "vite build && cap sync android",
     "android:open": "cap open android",
-    "test": "node tools/check-release-config.mjs && node tools/test-audio-utils.mjs && node tools/test-theme.mjs",
+    "pretest": "node tools/generate-icon.mjs",
+    "test": "node tools/check-release-config.mjs && node tools/test-audio-utils.mjs && node tools/test-theme.mjs && node tools/test-icon.mjs",
     "prebuild": "node tools/generate-icon.mjs"
   },
   "dependencies": {

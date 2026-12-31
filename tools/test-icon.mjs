@@ -1,0 +1,140 @@
+// Regressão do ícone launcher (TomPlay 1.2.0 voltou ao ícone antigo):
+// 1) assets/icon.png tem que ser exatamente o PNG aprovado do icon.svg;
+// 2) o workflow gera os assets antes de configurar o Android/Gradle;
+// 3) fix_android_launcher_icon.py acerta adaptive+round+monochrome,
+//    fundo escuro full-bleed e remove os vetores padrão do template.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const fail = (msg) => { console.error(`FALHA ícone: ${msg}`); process.exit(1); };
+
+// 1) Fonte única: icon.png gerado == PNG embutido no icon.svg aprovado.
+const svg = fs.readFileSync(path.join(root, 'assets/icon.svg'), 'utf8');
+const match = svg.match(/data:image\/png;base64,([A-Za-z0-9+/=]+)/);
+if (!match) fail('assets/icon.svg sem PNG embutido');
+const approved = Buffer.from(match[1], 'base64');
+const generatedPath = path.join(root, 'assets/icon.png');
+if (!fs.existsSync(generatedPath)) fail('assets/icon.png ausente (pretest/prebuild gera)');
+if (!fs.readFileSync(generatedPath).equals(approved)) {
+  fail('assets/icon.png difere do ícone aprovado do icon.svg (ícone antigo?)');
+}
+
+// 2) Ordem no workflow + gancho no configure (sem editar o workflow).
+const workflow = fs.readFileSync(path.join(root, '.github/workflows/build-apk.yml'), 'utf8');
+const assetsAt = workflow.indexOf('capacitor-assets generate');
+const configureAt = workflow.indexOf('configure_android_release.py');
+if (assetsAt < 0 || configureAt < 0 || configureAt < assetsAt) {
+  fail('workflow precisa rodar capacitor-assets antes do configure_android_release.py');
+}
+const configure = fs.readFileSync(
+  path.join(root, '.github/scripts/configure_android_release.py'), 'utf8');
+if (!configure.includes('fix_launcher_icon')) {
+  fail('configure_android_release.py não chama fix_launcher_icon');
+}
+
+// 3) Fixture do projeto Android gerado (template + capacitor-assets modo fácil).
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tomplay-icon-'));
+try {
+  const res = path.join(tmp, 'android/app/src/main/res');
+  const densities = ['ldpi', 'mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
+  // PNG RGB pequeno de fixture: fundo escuro + barra verde (como o aprovado).
+  const fixturePng = (() => {
+    const size = 108;
+    const rows = [];
+    for (let y = 0; y < size; y++) {
+      const row = Buffer.alloc(1 + size * 3);
+      for (let x = 0; x < size; x++) {
+        const green = x > 40 && x < 68 && y > 20 && y < 88;
+        row.set(green ? [0, 240, 82] : [30, 29, 38], 1 + x * 3);
+      }
+      rows.push(row);
+    }
+    const chunk = (type, data) => {
+      const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+      const body = Buffer.concat([Buffer.from(type), data]);
+      const crcTable = chunk.table ??= Array.from({ length: 256 }, (_, n) => {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        return c >>> 0;
+      });
+      let crc = 0xffffffff;
+      for (const byte of body) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+      const crcBuf = Buffer.alloc(4); crcBuf.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
+      return Buffer.concat([len, body, crcBuf]);
+    };
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4);
+    ihdr[8] = 8; ihdr[9] = 2; // 8 bits, RGB
+    return Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk('IHDR', ihdr),
+      chunk('IDAT', zlib.deflateSync(Buffer.concat(rows))),
+      chunk('IEND', Buffer.alloc(0)),
+    ]);
+  })();
+  for (const density of densities) {
+    const folder = path.join(res, `mipmap-${density}`);
+    fs.mkdirSync(folder, { recursive: true });
+    for (const name of ['ic_launcher.png', 'ic_launcher_round.png',
+      'ic_launcher_foreground.png', 'ic_launcher_background.png']) {
+      fs.writeFileSync(path.join(folder, name), fixturePng);
+    }
+  }
+  fs.mkdirSync(path.join(res, 'mipmap-anydpi-v26'), { recursive: true });
+  const oldAdaptive = '<adaptive-icon><background><inset android:drawable="@mipmap/ic_launcher_background" android:inset="16.7%" /></background>'
+    + '<foreground><inset android:drawable="@mipmap/ic_launcher_foreground" android:inset="16.7%" /></foreground></adaptive-icon>';
+  fs.writeFileSync(path.join(res, 'mipmap-anydpi-v26/ic_launcher.xml'), oldAdaptive);
+  fs.writeFileSync(path.join(res, 'mipmap-anydpi-v26/ic_launcher_round.xml'), oldAdaptive);
+  fs.mkdirSync(path.join(res, 'drawable-v24'), { recursive: true });
+  fs.mkdirSync(path.join(res, 'drawable'), { recursive: true });
+  fs.writeFileSync(path.join(res, 'drawable-v24/ic_launcher_foreground.xml'), '<vector />');
+  fs.writeFileSync(path.join(res, 'drawable/ic_launcher_background.xml'), '<vector />');
+  fs.mkdirSync(path.join(res, 'values'), { recursive: true });
+  fs.writeFileSync(path.join(res, 'values/ic_launcher_background.xml'),
+    '<resources><color name="ic_launcher_background">#FFFFFF</color></resources>');
+  fs.writeFileSync(path.join(tmp, 'android/app/src/main/AndroidManifest.xml'),
+    '<manifest><application android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" /></manifest>');
+
+  const script = path.join(root, '.github/scripts/fix_android_launcher_icon.py');
+  execFileSync('python3', [script, res], { stdio: 'pipe' });
+  execFileSync('python3', [script, res], { stdio: 'pipe' }); // idempotente
+
+  for (const name of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
+    const xml = fs.readFileSync(path.join(res, 'mipmap-anydpi-v26', name), 'utf8');
+    if (!xml.includes('<background android:drawable="@mipmap/ic_launcher_background" />')) {
+      fail(`${name}: background precisa ser full-bleed (sem inset)`);
+    }
+    if (!xml.includes('@mipmap/ic_launcher_foreground')) fail(`${name}: sem foreground PNG novo`);
+    if (!xml.includes('<monochrome>') || !xml.includes('@mipmap/ic_launcher_monochrome')) {
+      fail(`${name}: sem camada monochrome (ícone temático)`);
+    }
+    if (xml.includes('@drawable/ic_launcher')) fail(`${name}: ainda aponta para vetor padrão`);
+  }
+  if (fs.existsSync(path.join(res, 'drawable-v24/ic_launcher_foreground.xml'))) {
+    fail('vetor padrão drawable-v24/ic_launcher_foreground.xml não foi removido');
+  }
+  if (fs.existsSync(path.join(res, 'drawable/ic_launcher_background.xml'))) {
+    fail('vetor padrão drawable/ic_launcher_background.xml não foi removido');
+  }
+  const color = fs.readFileSync(path.join(res, 'values/ic_launcher_background.xml'), 'utf8');
+  if (color.includes('#FFFFFF')) fail('cor ic_launcher_background continuou branca');
+  for (const density of densities) {
+    const mono = path.join(res, `mipmap-${density}/ic_launcher_monochrome.png`);
+    if (!fs.existsSync(mono) || fs.statSync(mono).size === 0) {
+      fail(`monochrome ausente em mipmap-${density}`);
+    }
+    const header = fs.readFileSync(mono);
+    if (header[25] !== 6) fail(`monochrome mipmap-${density} precisa ser RGBA (transparência)`);
+    const bg = fs.readFileSync(path.join(res, `mipmap-${density}/ic_launcher_background.png`));
+    if (bg.equals(fixturePng)) fail(`background mipmap-${density} não virou fundo sólido escuro`);
+  }
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+console.log('OK: ícone launcher novo (adaptive/round/monochrome, fundo escuro, sem vetor padrão).');
