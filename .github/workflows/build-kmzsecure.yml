@@ -1,6 +1,6 @@
 name: Build KMZ Secure assinado (via secrets KMZ deste repo)
 # Hospedado em kmz-labs/AudioMIX (secrets KMZ já cadastrados). Checkout criptrografy,
-# compila APK release assinado chave fixa KMZ. Só artifact — NÃO publica release. v2.2.2: plugin local kmz-system-bars, AndroidEdgeToEdge, sem fundo preto fixo.
+# compila APK release assinado chave fixa KMZ. Só artifact — NÃO publica release. v2.2.3: plugin local kmz-system-bars, AndroidEdgeToEdge, sem fundo preto fixo.
 on:
   workflow_dispatch:
 permissions:
@@ -45,7 +45,7 @@ jobs:
             exit 1
           fi
           CODE=$((24000 + GITHUB_RUN_NUMBER))
-          NAME="2.2.2+$GITHUB_RUN_NUMBER"
+          NAME="2.2.3+$GITHUB_RUN_NUMBER"
           npm install -g cordova@13.0.0
           cordova create app com.kmz.secure "KMZ Secure"
           cd app
@@ -60,12 +60,12 @@ jobs:
           sed -i '/<\/widget>/i \    <preference name="AutoHideSplashScreen" value="true" />' config.xml
           ! grep -qi cordova-plugin-splashscreen config.xml && echo "sem plugin splash OK"
           rm -rf www/* && cp ../index.html www/index.html
-          mkdir -p res/android && cp ../res/android/*.png ../res/android/icon_round.xml ../res/android/icon-data.json res/android/
+          mkdir -p res/android && cp ../res/android/*.png ../res/android/ic_launcher_kmz.xml ../res/android/ic_launcher_kmz_round.xml ../res/android/icon-data.json res/android/
           python3 - <<'PYEOF'
           import pathlib
           import json, base64; [pathlib.Path('res/android/'+k).write_bytes(base64.b64decode(v)) for k,v in json.load(open('res/android/icon-data.json')).items()]; c=pathlib.Path('config.xml'); x=c.read_text()
           icons=''.join(f'<icon density="{d}" src="res/android/icon-{n}-{d}.png" />' for n,d in [(36,'ldpi'),(48,'mdpi'),(72,'hdpi'),(96,'xhdpi'),(144,'xxhdpi'),(192,'xxxhdpi')])
-          adaptive='<icon density="xxxhdpi" foreground="res/android/icon-foreground-432-xxxhdpi.png" background="res/android/icon-background-432-xxxhdpi.png" /><resource-file src="res/android/icon_round.xml" target="app/src/main/res/mipmap-anydpi-v26/icon_round.xml" /><edit-config file="app/src/main/AndroidManifest.xml" mode="merge" target="/manifest/application"><application android:roundIcon="@mipmap/icon_round" /></edit-config><resource-file src="res/android/icon-foreground-432-xxxhdpi.png" target="app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png" /><resource-file src="res/android/icon-background-432-xxxhdpi.png" target="app/src/main/res/mipmap-xxxhdpi/ic_launcher_background.png" />'; x=x.replace('xmlns:cdv="http://cordova.apache.org/ns/1.0">','xmlns:cdv="http://cordova.apache.org/ns/1.0" xmlns:android="http://schemas.android.com/apk/res/android">'); x=x.replace('</widget>', f'<platform name="android">{icons}{adaptive}</platform></widget>')
+          adaptive='<resource-file src="res/android/ic_launcher_kmz.xml" target="app/src/main/res/mipmap-anydpi-v26/ic_launcher_kmz.xml"/><resource-file src="res/android/ic_launcher_kmz_foreground.png" target="app/src/main/res/mipmap-xxxhdpi/ic_launcher_kmz_foreground.png"/><resource-file src="res/android/ic_launcher_kmz_background.png" target="app/src/main/res/mipmap-xxxhdpi/ic_launcher_kmz_background.png"/><icon density="xxxhdpi" foreground="res/android/ic_launcher_kmz_foreground.png" background="res/android/ic_launcher_kmz_background.png" /><resource-file src="res/android/ic_launcher_kmz_round.xml" target="app/src/main/res/mipmap-anydpi-v26/ic_launcher_kmz_round.xml" /><edit-config file="app/src/main/AndroidManifest.xml" mode="merge" target="/manifest/application"><application android:icon="@mipmap/ic_launcher_kmz" android:roundIcon="@mipmap/ic_launcher_kmz_round" /></edit-config><resource-file src="res/android/icon-foreground-432-xxxhdpi.png" target="app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png" /><resource-file src="res/android/icon-background-432-xxxhdpi.png" target="app/src/main/res/mipmap-xxxhdpi/ic_launcher_background.png" />'; x=x.replace('xmlns:cdv="http://cordova.apache.org/ns/1.0">','xmlns:cdv="http://cordova.apache.org/ns/1.0" xmlns:android="http://schemas.android.com/apk/res/android">'); x=x.replace('</widget>', f'<platform name="android">{icons}{adaptive}</platform></widget>')
           assert '<name>KMZ Secure</name>' in x and 'com.kmz.secure' in x and 'icon-192-xxxhdpi' in x
           c.write_text(x); print('config.xml: KMZ Secure / com.kmz.secure / ícone próprio OK')
           PYEOF
@@ -89,7 +89,7 @@ jobs:
           if 'android:windowDisablePreview' not in x:
               x=x.replace('<item name="android:colorBackground">@color/cdv_background_color</item>',
                             '<item name="android:colorBackground">@color/cdv_background_color</item>\n        <item name="android:windowBackground">@color/cdv_background_color</item>\n        <item name="android:windowDisablePreview">true</item>')
-          themes.write_text(x)
+          themes.write_text(x); [p.unlink() for p in android.rglob('ic_launcher*') if p.is_file() and not p.name.startswith('ic_launcher_kmz')]; icons=[str(p) for p in android.rglob('ic_launcher*') if p.is_file()]; print('icones restantes:',icons); assert icons and all('ic_launcher_kmz' in i for i in icons), icons; manifest.write_text(manifest.read_text().replace('@mipmap/ic_launcher_round"','@mipmap/ic_launcher_kmz_round"').replace('@mipmap/ic_launcher"','@mipmap/ic_launcher_kmz"')); assert '@mipmap/ic_launcher_kmz' in manifest.read_text()
           for colors in android.glob('res/values*/cdv_colors.xml'):
               x=colors.read_text()
               x=re.sub(r'(<color name="cdv_background_color">).*?(</color>)',r'\g<1>#00000000\g<2>',x)
@@ -119,7 +119,7 @@ jobs:
             if "$AAPT" dump resources "$APK" | grep -qi 'ic_cdv_splashscreen'; then echo "::error::resources contém ic_cdv_splashscreen"; exit 1; fi
             if "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -qi 'Theme.App.SplashScreen'; then echo "::error::manifest usa Theme.App.SplashScreen"; exit 1; fi
           fi
-          echo "APK sem splash Cordova OK"
+          echo "APK sem splash Cordova OK"; "$AAPT" dump resources "$APK" | grep ic_launcher_kmz; echo "ic_launcher_kmz no APK OK"
           cp "$APK" ../../artifacts/KMZ-Secure-android.apk
           cd ../../artifacts && sha256sum KMZ-Secure-android.apk | tee SHA256SUMS.txt && ls -lh
           echo "KMZ Secure $NAME versionCode $CODE"
